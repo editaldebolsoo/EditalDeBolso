@@ -38,3 +38,13 @@ Redesign responsivo com identidade marinho/creme/laranja, ilustração de capa e
 ## V7 — gestão de materiais
 
 Acesso direto em `/admin`. O login administrativo valida a tabela admins antes de emitir cookies. Criar contas individuais em Supabase Auth, confirmar endereços de e-mail e conceder papel apenas a usuários autorizados, por SQL no painel. Não há senha padrão. O serviço exige `SUPABASE_SERVICE_ROLE_KEY` configurada no servidor (nunca no código ou browser). Após entrar, a aba Materiais abre primeiro: Novo material → salvar rascunho → anexar PDF → publicar → copiar link. Publicar exige ao menos um PDF anexado; o gateway continua desativado.
+
+
+## V8 — integração incremental
+- `db/v8.sql` e `db/v8_retention.sql` são as versões adaptadas ao contrato real V7. Em banco novo, aplique primeiro setup.sql, depois v8.sql e v8_retention.sql; não reaplique setup em banco existente. As tabelas V7 e o bucket materials permanecem.
+- Página pública /material/<slug>-<uuid>, com SEO servido pelo backend, editor de apresentação, capa e amostras privadas assinadas separadas dos PDFs vendidos, prévia administrativa e campanha por produto.
+- Inteligência comercial em /admin: períodos de até 93 dias, filtros, financeiro live pela data real de aprovação/status atual, navegação consentida por sessões e material. Não representa coorte sequencial, lucro, CPA, CAC ou ROAS. As classificações de campanha são fornecidas pelas UTMs (não garantem identidade da origem).
+- Consentimento versionado HttpOnly de 180 dias. Sessão opcional de 30 min; expurgo diário via pg_cron, 90 dias, com revogação conservadora. Não colocar PII em UTMs.
+- Flags EDB_ANALYTICS_ENABLED, EDB_MARKETING_ENABLED, EDB_BROWSER_PIXEL_ENABLED desligadas por padrão. Configurar IDs e tokens autorizados exclusivamente no servidor e validar versão Graph API, política, consentimento e Meta Test Events antes de ativar. Nunca enviar Purchase pelo navegador.
+- GET /api/cron/v8 exige Bearer CRON_SECRET; drena até 2 conversões por execução com lease e rechecagem. GET /api/cron/reconcile continua protegido. Agendar ambos após configurar o segredo e revisar limites/plano; o expurgo já tem agendamento próprio no Supabase. Não enviar dados ou cobrar em teste.
+- Prévia Vercel não recebe a chave de serviço exclusiva de produção. Homologação autenticada real (login, upload, publicação, consentimento, checkout, pagamento e Meta) e auditoria WCAG ainda devem ser feitas antes de liberar rastreadores e vendas. O aviso de proteção de senha vazada do Supabase Auth requer revisão.
