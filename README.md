@@ -30,3 +30,7 @@ Catálogo por concurso e tipo, busca por cargo/banca, link de produto compartilh
 ### Cookies e privacidade
 
 `public/cookies.html` documenta as tecnologias necessárias. O aviso não é um aceite de marketing, nem existe carregamento de cookies opcionais nesta versão. Antes de adicionar Meta Pixel, analytics ou qualquer tracker, implementar consentimento granular prévio, recusa equivalente, revogação e registro de escolhas; não carregar scripts opcionais até consentimento válido. Completar identificação do controlador e canal de atendimento antes de produção comercial. Revisar política geral, bases legais, retenção e prestadores.
+
+## V6 — nova vitrine editorial
+
+Redesign responsivo com identidade marinho/creme/laranja, ilustração de capa em CSS e amostra real existente. Catálogo planejado aparece somente sem produtos publicados; capas explicitamente ilustrativas. Carrinho, login, biblioteca, administração, rotas de pagamento, cookies e política mantidos. Nenhuma dependência ou rastreador externo novo.
