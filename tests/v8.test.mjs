@@ -26,3 +26,19 @@ test('V8 flag desativada e ausência de consentimento não persistem eventos',as
 test('V8 rotas de marketing, relatórios e landing administrativa exigem autenticação',async()=>{const {v8,calls}=moduleFixture();for(const r of ['marketing/admin/analytics','marketing/admin/pixel','admin/landing','admin/preview-upload','admin/preview-remove'])await assert.rejects(()=>v8.route(req(r,{})),{status:401});assert.equal(calls.length,0)});
 test('V8 rotina protegida exige segredo e nenhuma chamada externa é realizada',async()=>{const {v8,calls}=moduleFixture();await assert.rejects(()=>v8.route(req('cron/v8')),{status:401});assert.equal(calls.length,0)});
 test('V8 integração mantém validação de origem da V7',async()=>{const backend=createBackend({APP_URL:'https://edital.example.com'},async()=>{throw Error('unexpected')});await assert.rejects(()=>backend.dispatch({url:'/api/marketing/consent',method:'POST',body:{analytics:true,marketing:true},headers:{origin:'https://evil.example.com','content-type':'application/json'}}),{status:403})});
+
+import {createBrowserMarketing,groupedParams} from '../public/pixel.mjs';
+test('V8 SDK não carrega sem consentimento, flag de navegador ou no admin',async()=>{
+ const calls=[],scripts=[],storage=new Map(),w={location:{pathname:'/material/x',search:'?utm_source=meta'},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}},d={cookie:'',createElement:()=>({}),head:{append:s=>scripts.push(s)}};
+ const t=createBrowserMarketing({w,d,request:async(path)=>{calls.push(path);return {pixel_id:'123456'}}}),p={id:a,price_cents:1990};
+ await t.action('ViewContent',[p]);t.configure({marketing:true,browserPixelEnabled:false});await t.action('ViewContent',[p]);assert.equal(calls.length,0);assert.equal(scripts.length,0);
+ t.configure({marketing:true,browserPixelEnabled:true});w.location.pathname='/admin';await t.action('ViewContent',[p]);assert.equal(calls.length,0);assert.equal(scripts.length,0);
+ w.location.pathname='/material/x';await t.action('ViewContent',[p]);assert.equal(scripts.length,1);assert.ok(w.fbq.queue.some(q=>q[0]==='trackSingle'&&q[2]==='ViewContent'));
+ assert.equal(await t.action('Purchase',[p]),false);t.stop();await t.action('AddToCart',[p]);assert.equal(calls.length,1);assert.ok(w.fbq.queue.some(q=>q[0]==='consent'&&q[1]==='revoke'));
+});
+test('V8 navegador distribui valores por pixel sem total duplicado',async()=>{
+ const storage=new Map(),w={location:{pathname:'/material/x',search:''},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}},d={cookie:'',createElement:()=>({}),head:{append:()=>{}}};
+ const t=createBrowserMarketing({w,d,request:async(path)=>({pixel_id:path.endsWith(a)?'123456':'234567'})});
+ t.configure({marketing:true,browserPixelEnabled:true});await t.action('InitiateCheckout',[{id:a,price_cents:1990},{id:b,price_cents:2000}],'order');
+ const q=w.fbq.queue.filter(x=>x[0]==='trackSingle'&&x[2]==='InitiateCheckout');assert.equal(q.length,2);assert.equal(q.reduce((n,x)=>n+x[3].value,0),39.9);await t.action('InitiateCheckout',[{id:a,price_cents:1990},{id:b,price_cents:2000}],'order');assert.equal(w.fbq.queue.filter(x=>x[2]==='InitiateCheckout').length,2);assert.equal(groupedParams([{id:a,price_cents:1990}]).value,19.9);
+});
