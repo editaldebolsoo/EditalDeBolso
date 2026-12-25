@@ -14,3 +14,15 @@ Loja de materiais para concursos. Node.js 22, Supabase e Mercado Pago Checkout P
 Crie um projeto Supabase dedicado, aplique `db/setup.sql` e configure as credenciais no ambiente protegido da Vercel. Configure o Mercado Pago e seu webhook conforme o código. Mantenha `PAYMENTS_ENABLED=false` e `MP_MODE=test` até a homologação completa. Não adicione credenciais ou PDFs vendidos ao Git. A amostra pública está otimizada para a web.
 
 A infraestrutura real, as contas administrativas e a compra ponta a ponta precisam ser validadas antes de vendas reais.
+
+## V5 — preparação comercial
+
+Catálogo por concurso e tipo, busca por cargo/banca, link de produto compartilhável, oferta com conteúdo incluso, carrinho, recuperação de checkout pendente e campos de simulado no painel. `db/setup.sql` instala a estrutura atual. `db/upgrade_v5.sql` serve para atualizar uma instalação V4 existente. Não execute ambos em instalação nova.
+
+### Checklist de lançamento
+
+1. Criar projeto Supabase exclusivo; configurar URL, chave publishable e chave de serviço somente no servidor. Aplicar SQL; testar RLS e bucket privado.
+2. Configurar Auth com confirmação por e-mail, SMTP, URL do site e recuperação por token_hash. Criar as contas individuais dos administradores e atribuir a tabela admins somente após confirmação dos e-mails.
+3. Definir APP_URL para https://edital-bolso.zonadev.com.br e usar apenas este endereço para operações autenticadas. Cadastrar identificação comercial, contato e política de privacidade/reembolso reais.
+4. Cadastrar rascunho, anexar caderno, gabarito e folha de respostas (se aplicável), revisar e publicar. Testar concessão manual e revogação com duas contas diferentes.
+5. Configurar Mercado Pago Checkout Pro com Preferences/Payments, webhook de pagamentos e credenciais de teste. Validar aprovação, pendência, recusa, reembolso e reconciliação. Só depois liberar produção em ambiente isolado.
