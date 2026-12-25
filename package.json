@@ -10,6 +10,6 @@
     "dev": "node --env-file-if-exists=.env.local server.mjs",
     "start": "node --env-file-if-exists=.env.local server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check api/index.js && node --check lib/backend.mjs && node --check lib/mercado.mjs && node --check public/app.js && node --check lib/v8.mjs && node --check public/v8.mjs && node --check server.mjs"
+    "check": "node --check api/index.js && node --check lib/backend.mjs && node --check lib/mercado.mjs && node --check public/app.js && node --check lib/v8.mjs && node --check public/v8.mjs && node --check server.mjs && node --check public/pixel.mjs"
   }
 }
