@@ -34,3 +34,7 @@ Catálogo por concurso e tipo, busca por cargo/banca, link de produto compartilh
 ## V6 — nova vitrine editorial
 
 Redesign responsivo com identidade marinho/creme/laranja, ilustração de capa em CSS e amostra real existente. Catálogo planejado aparece somente sem produtos publicados; capas explicitamente ilustrativas. Carrinho, login, biblioteca, administração, rotas de pagamento, cookies e política mantidos. Nenhuma dependência ou rastreador externo novo.
+
+## V7 — gestão de materiais
+
+Acesso direto em `/admin`. O login administrativo valida a tabela admins antes de emitir cookies. Criar contas individuais em Supabase Auth, confirmar endereços de e-mail e conceder papel apenas a usuários autorizados, por SQL no painel. Não há senha padrão. O serviço exige `SUPABASE_SERVICE_ROLE_KEY` configurada no servidor (nunca no código ou browser). Após entrar, a aba Materiais abre primeiro: Novo material → salvar rascunho → anexar PDF → publicar → copiar link. Publicar exige ao menos um PDF anexado; o gateway continua desativado.
