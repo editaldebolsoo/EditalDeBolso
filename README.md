@@ -26,3 +26,7 @@ Catálogo por concurso e tipo, busca por cargo/banca, link de produto compartilh
 3. Definir APP_URL para https://edital-bolso.zonadev.com.br e usar apenas este endereço para operações autenticadas. Cadastrar identificação comercial, contato e política de privacidade/reembolso reais.
 4. Cadastrar rascunho, anexar caderno, gabarito e folha de respostas (se aplicável), revisar e publicar. Testar concessão manual e revogação com duas contas diferentes.
 5. Configurar Mercado Pago Checkout Pro com Preferences/Payments, webhook de pagamentos e credenciais de teste. Validar aprovação, pendência, recusa, reembolso e reconciliação. Só depois liberar produção em ambiente isolado.
+
+### Cookies e privacidade
+
+`public/cookies.html` documenta as tecnologias necessárias. O aviso não é um aceite de marketing, nem existe carregamento de cookies opcionais nesta versão. Antes de adicionar Meta Pixel, analytics ou qualquer tracker, implementar consentimento granular prévio, recusa equivalente, revogação e registro de escolhas; não carregar scripts opcionais até consentimento válido. Completar identificação do controlador e canal de atendimento antes de produção comercial. Revisar política geral, bases legais, retenção e prestadores.
