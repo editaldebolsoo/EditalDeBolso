@@ -10,7 +10,7 @@ create or replace function public.edb_catalog_action(p_actor uuid,p_product uuid
 declare p public.products%rowtype; action_name text; msg text;
 begin
  if not exists(select 1 from public.admins where user_id=p_actor) then raise exception 'Forbidden' using errcode='42501';end if;
- if p_confirmation is distinct from case when p_action='trash' then 'EXCLUIR' else 'CONFIRMAR' end then return jsonb_build_object('ok',false,'status',400,'error','Confirme a operação.');end if;
+ if p_confirmation is distinct from (case when p_action='trash' then 'EXCLUIR' else 'CONFIRMAR' end) then return jsonb_build_object('ok',false,'status',400,'error','Confirme a operação.');end if;
  select * into p from public.products where id=p_product for update;
  if not found then return jsonb_build_object('ok',false,'status',404,'error','Material não encontrado.');end if;
  case p_action
