@@ -1,13 +1,102 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {createHmac} from 'node:crypto';import {signatureValid,normalizePayment,checkoutPreference,checkoutUrl} from '../lib/mercado.mjs';
-const oid='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-222222222222',env={MP_COLLECTOR_ID:'123',MP_MODE:'test',APP_URL:'https://edital.example.com'},order={id:oid,total_cents:1990,payment_mode:'test'};const valid={id:1234,external_reference:oid,collector_id:123,live_mode:false,currency_id:'BRL',transaction_amount:19.9,transaction_amount_refunded:0,status:'approved',date_last_updated:'2026-12-23T10:00:00Z'};
-const ts=String(Math.floor(Date.now()/1000)),sign=(id='1234',rid='r1',t=ts)=>`ts=${t},v1=${createHmac('sha256','secret').update(`id:${id};request-id:${rid};ts:${t};`).digest('hex')}`;
-test('assinatura autêntica aceita; manipulação de ID, segredo, request e hash negada',()=>{const x={id:'1234',requestId:'r1',signature:sign(),secret:'secret'};assert.equal(signatureValid(x),true);for(const change of [{id:'1235'},{requestId:'r2'},{secret:'bad'},{signature:sign().replace(/.$/,'z')},{signature:''}])assert.equal(signatureValid({...x,...change}),false)});
-test('webhook atrasado permitido para reconciliar estado atual; timestamp futuro rejeitado',()=>{const x={id:'1234',requestId:'r1',secret:'secret'};assert.equal(signatureValid({...x,signature:sign('1234','r1','1600000000')}),true);assert.equal(signatureValid({...x,signature:sign('1234','r1',String(Number(ts)+3600))}),false)});
-test('pagamento aprovado normalizado para centavos',()=>assert.deepEqual(normalizePayment(valid,order,env),{p_order:oid,p_payment:'1234',p_status:'approved',p_amount:1990,p_updated:'2026-12-23T10:00:00.000Z'}));
-for(const [name,change] of Object.entries({valor:{transaction_amount:19.89},arredondamento:{transaction_amount:19.901},moeda:{currency_id:'USD'},recebedor:{collector_id:456},referencia:{external_reference:pid},ambiente:{live_mode:true},data:{date_last_updated:'bad'},status:{status:'fake'},id:{id:'x'}}))test('rejeita divergência: '+name,()=>assert.throws(()=>normalizePayment({...valid,...change},order,env),{status:422}));
-test('pagamento de teste nunca reconcilia pedido live',()=>assert.throws(()=>normalizePayment(valid,{...order,payment_mode:'live'},env),{status:422}));
-test('estorno total, parcial, chargeback e pendência não são aprovados',()=>{for(const [p,status] of [[{status:'refunded'},'refunded'],[{transaction_amount_refunded:1},'refunded'],[{status:'charged_back'},'charged_back'],[{status:'in_process'},'pending'],[{status:'rejected'},'rejected']])assert.equal(normalizePayment({...valid,...p},order,env).p_status,status)});
-test('preferência inclui referência e preços do servidor, webhook e retorno HTTPS',()=>{const p=checkoutPreference(order,[{product_id:pid,title:'Resumo',price_cents:1990}],{email:'cliente@example.com'},env);assert.equal(p.external_reference,oid);assert.equal(p.items[0].unit_price,19.9);assert.equal(p.items[0].currency_id,'BRL');assert.match(p.notification_url,/^https:\/\/edital.example.com\/api\/webhook/);assert.throws(()=>checkoutPreference(order,[],{}, {...env,APP_URL:'http://localhost:3000'}),{status:503})});
-test('redireciona só a domínio HTTPS oficial do Mercado Pago',()=>{assert.equal(checkoutUrl({sandbox_init_point:'https://sandbox.mercadopago.com.br/checkout'},'test'),'https://sandbox.mercadopago.com.br/checkout');for(const url of ['http://mercadopago.com.br','https://mercadopago.com.br.evil.example','https://evil.example','bad'])assert.throws(()=>checkoutUrl({init_point:url},'live'),{status:502})});
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {signatureValid, normalizeMercadoOrder, checkoutOrder, checkoutUrl} from '../lib/mercado.mjs';
 
-test('checkout não aceita credenciais embutidas em URL',()=>assert.throws(()=>checkoutUrl({init_point:'https://user:pass@mercadopago.com.br/checkout'},'live'),{status:502}));
+const oid = '11111111-1111-4111-8111-111111111111';
+const other = '22222222-2222-4222-8222-222222222222';
+const mpId = 'ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9';
+const liveId = 'ORD01KS5AJ6HTK2HRQ3XJ3C2JCKP9';
+const env = {MP_COLLECTOR_ID: '123', MP_MODE: 'test', APP_URL: 'https://edital.example.com'};
+const order = {id: oid, total_cents: 1990, payment_mode: 'test', preference_id: mpId};
+const valid = {
+ id: mpId, type: 'online', processing_mode: 'manual', external_reference: oid,
+ user_id: '123', currency: 'BRL', total_amount: '19.90', total_paid_amount: '19.90',
+ status: 'processed', status_detail: 'accredited', last_updated_date: '2026-12-23T10:00:00.045317772Z'
+};
+const ts = String(Math.floor(Date.now() / 1000));
+const sign = (id = mpId.toLowerCase(), rid = 'r1', t = ts) =>
+ `ts=${t},v1=${createHmac('sha256', 'secret').update(`id:${id};request-id:${rid};ts:${t};`).digest('hex')}`;
+
+test('assinatura de Orders usa o ID em minúsculas e rejeita dados inconsistentes', () => {
+ const request = {id: mpId, requestId: 'r1', signature: sign(), secret: 'secret'};
+ assert.equal(signatureValid(request), true);
+ assert.equal(signatureValid({...request, id: mpId.toLowerCase()}), true);
+ for (const change of [{id: liveId}, {requestId: 'r2'}, {secret: 'bad'}, {signature: sign(mpId)}, {signature: sign().replace(/.$/, 'z')}, {signature: ''}]) {
+  assert.equal(signatureValid({...request, ...change}), false);
+ }
+});
+test('webhook atrasado é aceito e timestamp futuro é rejeitado', () => {
+ const request = {id: mpId, requestId: 'r1', secret: 'secret'};
+ assert.equal(signatureValid({...request, signature: sign(undefined, 'r1', '1600000000')}), true);
+ assert.equal(signatureValid({...request, signature: sign(undefined, 'r1', String(Number(ts) + 3600))}), false);
+});
+test('order acreditada com valor integral é normalizada para centavos', () => {
+ assert.deepEqual(normalizeMercadoOrder(valid, order, env), {
+  p_order: oid, p_payment: mpId, p_status: 'approved', p_amount: 1990, p_updated: '2026-12-23T10:00:00.045Z'
+ });
+ assert.equal(normalizeMercadoOrder({...valid, id: liveId}, {...order, payment_mode: 'live', preference_id: liveId}, {...env, MP_MODE: 'live'}).p_status, 'approved');
+});
+for (const [name, change] of Object.entries({
+ valor: {total_amount: '19.89'},
+ arredondamento: {total_amount: '19.901'},
+ 'pagamento inferior': {total_paid_amount: '19.00'},
+ 'pagamento ausente': {total_paid_amount: undefined},
+ moeda: {currency: 'USD'},
+ recebedor: {user_id: '456'},
+ referencia: {external_reference: other},
+ ambiente: {id: liveId},
+ tipo: {type: 'pos'},
+ processamento: {processing_mode: 'automatic'},
+ data: {last_updated_date: 'bad'},
+ status: {status: 'fake'},
+ 'detalhe do status': {status_detail: 'unknown'},
+ id: {id: 'x'},
+ 'duplicidade de ordem': {id: mpId.slice(0, -1) + '8'}
+})) {
+ test('rejeita divergência de ' + name, () => {
+  assert.throws(() => normalizeMercadoOrder({...valid, ...change}, order, env), {status: 422});
+ });
+}
+test('order de teste nunca reconcilia pedido de produção', () => {
+ assert.throws(() => normalizeMercadoOrder(valid, {...order, payment_mode: 'live'}, {...env, MP_MODE: 'live'}), {status: 422});
+});
+test('reembolso, contestação, recusa e pendência não são aprovados', () => {
+ for (const [change, expected] of [
+  [{status: 'refunded'}, 'refunded'],
+  [{status_detail: 'partially_refunded', total_paid_amount: '10.00'}, 'refunded'],
+  [{status: 'charged_back'}, 'charged_back'],
+  [{status: 'created'}, 'pending'],
+  [{status: 'processing'}, 'pending'],
+  [{status: 'action_required'}, 'pending'],
+  [{status: 'failed'}, 'rejected'],
+  [{status: 'canceled', status_detail: 'expired'}, 'cancelled']
+ ]) {
+  assert.equal(normalizeMercadoOrder({...valid, ...change}, order, env).p_status, expected);
+ }
+});
+test('order usa preços do servidor e URLs HTTPS no objeto config.online', () => {
+ const payload = checkoutOrder(order, [{title: 'Resumo', price_cents: 1990}], {email: 'cliente@example.com'}, env);
+ assert.deepEqual(payload, {
+  type: 'online',
+  processing_mode: 'manual',
+  total_amount: '19.90',
+  external_reference: oid,
+  payer: {email: 'cliente@example.com'},
+  items: [{title: 'Resumo', quantity: 1, unit_price: '19.90'}],
+  config: {online: {
+   success_url: 'https://edital.example.com/?return=success',
+   pending_url: 'https://edital.example.com/?return=pending',
+   failure_url: 'https://edital.example.com/?return=failure',
+   auto_return: 'approved'
+  }}
+ });
+ assert.throws(() => checkoutOrder(order, [], {}, {...env, APP_URL: 'http://localhost:3000'}), {status: 503});
+});
+test('checkout redireciona somente a domínio HTTPS oficial do Mercado Pago', () => {
+ const url = 'https://www.mercadopago.com.br/checkout/v1/redirect?order_id=' + mpId;
+ assert.equal(checkoutUrl(url), url);
+ for (const invalid of [undefined, 'http://mercadopago.com.br', 'https://mercadopago.com.br.evil.example', 'https://evil.example', 'https://user:pass@mercadopago.com.br/checkout', 'bad']) {
+  assert.throws(() => checkoutUrl(invalid), {status: 502});
+ }
+});

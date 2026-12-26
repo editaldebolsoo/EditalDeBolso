@@ -1,6 +1,6 @@
 # Edital de Bolso V4
 
-Loja de materiais para concursos. Node.js 22, Supabase e Mercado Pago Checkout Pro.
+Loja de materiais para concursos. Node.js 22, Supabase e Mercado Pago Checkout Pro com API de Orders.
 
 ## Desenvolvimento
 
@@ -25,7 +25,16 @@ Catálogo por concurso e tipo, busca por cargo/banca, link de produto compartilh
 2. Configurar Auth com confirmação por e-mail, SMTP, URL do site e recuperação por token_hash. Criar as contas individuais dos administradores e atribuir a tabela admins somente após confirmação dos e-mails.
 3. Definir APP_URL para https://edital-bolso.zonadev.com.br e usar apenas este endereço para operações autenticadas. Cadastrar identificação comercial, contato e política de privacidade/reembolso reais.
 4. Cadastrar rascunho, anexar caderno, gabarito e folha de respostas (se aplicável), revisar e publicar. Testar concessão manual e revogação com duas contas diferentes.
-5. Configurar Mercado Pago Checkout Pro com Preferences/Payments, webhook de pagamentos e credenciais de teste. Validar aprovação, pendência, recusa, reembolso e reconciliação. Só depois liberar produção em ambiente isolado.
+5. Configurar o Checkout Pro com API de Orders e homologar o fluxo abaixo.
+
+### Mercado Pago Checkout Pro
+
+1. Em **Suas integrações**, crie uma aplicação **Checkout Pro** com **API de Orders**. Use o Access Token do ambiente de teste e o ID da conta vendedora em `MP_ACCESS_TOKEN` e `MP_COLLECTOR_ID`.
+2. Na aba **Teste** de **Configuração de Webhooks**, informe a URL HTTPS do site seguida de `/api/webhook` e selecione **Order (Mercado Pago)** e **Contestações**. Salve a assinatura secreta em `MP_WEBHOOK_SECRET`. A URL base HTTPS também deve estar em `APP_URL`.
+3. No ambiente de homologação, use `MP_MODE=test` e só ative `PAYMENTS_ENABLED=true` após configurar as credenciais. Compre com a conta compradora de teste e confirme o total com e sem adicionais, o retorno à loja, a liberação após aprovação, a revogação após reembolso e a conciliação pelo ID `ORDTST…`.
+4. Para produção, configure o Access Token, o ID do vendedor, o webhook e a assinatura do ambiente de produção. Use `MP_MODE=live` e preencha a identificação comercial antes de ativar os pagamentos.
+
+O ID `ORD…` é salvo na coluna existente `orders.preference_id`. Esta alteração dispensa SQL adicional. No painel, use o ID do pedido do Mercado Pago para consultar o pagamento. Preferências pendentes emitidas pela integração anterior precisam de um novo pedido. Para a data de aprovação dos relatórios, a integração usa a data de atualização informada pela API ao confirmar a aprovação pela primeira vez.
 
 ### Cookies e privacidade
 

@@ -1,34 +1,48 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createHmac} from 'node:crypto';import {createBackend} from '../lib/backend.mjs';
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',product='cccccccc-cccc-4ccc-8ccc-cccccccccccc',order='dddddddd-dddd-4ddd-8ddd-dddddddddddd',material='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',key='ffffffff-ffff-4fff-8fff-ffffffffffff';
+const mpOrder='ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9';
+const mpLink='https://www.mercadopago.com.br/checkout/v1/redirect?order_id='+mpOrder;
 const token='e30.'+Buffer.from(JSON.stringify({sub:user,session_id:key,exp:Math.floor(Date.now()/1000)+3600,aal:'aal1'})).toString('base64url')+'.test';
 const env={EDB_ADMIN_MFA_REQUIRED:'false',APP_URL:'https://edital.example.com',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'secret-service',SUPABASE_PUBLISHABLE_KEY:'public-key',MP_ACCESS_TOKEN:'mp-token',MP_WEBHOOK_SECRET:'webhook-secret',MP_COLLECTOR_ID:'123',PAYMENTS_ENABLED:'true',MP_MODE:'test'};
 const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
-function fixture({isAdmin=false,owned=false,payStatus='approved',amount=19.9,offer=null}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',checkout_url:null},audit:[],revoked:false,settings:null};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')){
+function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')){
  if(offer)state.order.total_cents=b.p_products.includes(offer.id)?1990+offer.price_cents:1990;
  return response(order)
 }if(p==='/rest/v1/orders'&&method==='PATCH'){Object.assign(state.order,b);return response(null,204)}if(p==='/rest/v1/orders')return response([state.order]);if(p==='/rest/v1/order_items'){
  const lines=[{product_id:product,title:'Resumo',price_cents:1990}];
  if(offer&&state.order.total_cents>1990)lines.push({product_id:offer.id,title:offer.name,price_cents:offer.price_cents});
  return response(lines)
-}if(p==='/checkout/preferences'){return response({id:'pref',sandbox_init_point:'https://sandbox.mercadopago.com.br/checkout',init_point:'https://mercadopago.com.br/checkout'})}if(p==='/v1/payments/100'){return response({id:100,external_reference:order,collector_id:123,live_mode:false,currency_id:'BRL',transaction_amount:amount,status:payStatus,date_last_updated:'2026-12-23T10:00:00Z'})}if(p==='/v1/payments/search')return response({results:[{id:100}],paging:{total:1}});if(p.endsWith('/rpc/record_payment')){state.order.payment_status=b.p_status;state.access=b.p_status==='approved';return response(b.p_status)}if(p==='/rest/v1/webhook_log'){state.audit.push(b);return response(null,201)}if(p==='/rest/v1/materials')return response([{id:material,product_id:product,name:'Resumo.pdf',storage_path:product+'/file.pdf'}]);if(p.startsWith('/storage/v1/object/sign/'))return response({signedURL:'/object/sign/materials/test.pdf?token=short'});if(p.endsWith('/rpc/set_order_access')){state.order.access_override=b.p_override;state.audit.push(b);return response(null)}if(p.endsWith('/rpc/set_direct_grant')){state.audit.push(b);return response(null)}if(p==='/rest/v1/products'){
+}
+ if(p==='/v1/orders'&&method==='POST'){
+  return response({id:mpOrder,type:b.type,processing_mode:b.processing_mode,external_reference:b.external_reference,user_id:'123',currency:'BRL',total_amount:b.total_amount,checkout_url:mpLink},201);
+ }
+ if(p==='/v1/orders/'+mpOrder){
+  return response({id:mpOrder,type:'online',processing_mode:'manual',external_reference:order,user_id:'123',currency:'BRL',total_amount:amount,total_paid_amount:amount,status:payStatus,status_detail:payStatus==='processed'?'accredited':payStatus,last_updated_date:'2026-12-23T10:00:00Z'});
+ }
+ if(p.endsWith('/rpc/record_payment')){state.order.payment_status=b.p_status;state.access=b.p_status==='approved';return response(b.p_status)}if(p==='/rest/v1/webhook_log'){state.audit.push(b);return response(null,201)}if(p==='/rest/v1/materials')return response([{id:material,product_id:product,name:'Resumo.pdf',storage_path:product+'/file.pdf'}]);if(p.startsWith('/storage/v1/object/sign/'))return response({signedURL:'/object/sign/materials/test.pdf?token=short'});if(p.endsWith('/rpc/set_order_access')){state.order.access_override=b.p_override;state.audit.push(b);return response(null)}if(p.endsWith('/rpc/set_direct_grant')){state.audit.push(b);return response(null)}if(p==='/rest/v1/products'){
  if(!offer)return response([]);
  if(u.searchParams.get('id')==='eq.'+product)return response([{id:product,name:'Resumo',price_cents:1990,landing:{bump_product_ids:[offer.id]},materials:[{id:material}]}]);
  if(u.searchParams.get('id')==='in.('+offer.id+')')return response([offer]);
  return response([])
 }throw Error('Unexpected route: '+raw)};const backend=createBackend(env,fake);return {state,calls,backend};}
 const req=(route,body,headers={})=>({url:'/api/'+route,method:body===undefined?'GET':'POST',body,headers:{origin:env.APP_URL,'content-type':'application/json',cookie:'edb_at='+token,...headers}});
-function webhook(body={type:'payment',data:{id:100}}){const ts=String(Math.floor(Date.now()/1000)),rid='request',id='100',hash=createHmac('sha256',env.MP_WEBHOOK_SECRET).update(`id:${id};request-id:${rid};ts:${ts};`).digest('hex');return req('webhook?data.id=100&type=payment',body,{'x-request-id':rid,'x-signature':`ts=${ts},v1=${hash}`})}
+function webhook(body={type:'order',data:{id:mpOrder}},queryId=mpOrder){
+ const ts=String(Math.floor(Date.now()/1000)),rid='request';
+ const hash=createHmac('sha256',env.MP_WEBHOOK_SECRET).update(`id:${queryId.toLowerCase()};request-id:${rid};ts:${ts};`).digest('hex');
+ return req('webhook?data.id='+queryId+'&type=order',body,{'x-request-id':rid,'x-signature':`ts=${ts},v1=${hash}`});
+}
 test('sem credenciais: loja não recebe pedidos, catálogo vazio e health informa bloqueio',async()=>{const b=createBackend({APP_URL:'http://localhost:3000'},async()=>{throw Error('never')});const h=await b.dispatch(req('health'));assert.equal(h.data.databaseConfigured,false);assert.equal(h.data.paymentsEnabled,false);assert.deepEqual((await b.dispatch(req('catalog'))).data,[]);await assert.rejects(()=>b.dispatch({...req('checkout',{products:[product],key}),headers:{origin:'http://localhost:3000','content-type':'application/json'}}),{status:503})});
 test('CSRF bloqueado antes de consultar serviços',async()=>{const f=fixture();await assert.rejects(()=>f.backend.dispatch(req('checkout',{products:[product],key},{origin:'https://attacker.example'})),{status:403});assert.equal(f.calls.length,0)});
 test('login devolve cookies HttpOnly, Secure e não devolve tokens no JSON',async()=>{const f=fixture();const r=await f.backend.dispatch(req('login',{email:'aluno@example.com',password:'valid-password'}));assert.equal(r.data.email,'aluno@example.com');assert.equal(r.data.access_token,undefined);assert.equal(r.cookies.length,2);r.cookies.forEach(c=>{assert.match(c,/HttpOnly/);assert.match(c,/Secure/)})});
-test('checkout ignora preço enviado pelo navegador e usa pedido/itens persistidos',async()=>{const f=fixture();const r=await f.backend.dispatch(req('checkout',{products:[product],key,total_cents:1}));assert.equal(r.status,201);assert.match(r.data.url,/sandbox\.mercadopago/);const c=f.calls.find(x=>x.url.pathname==='/checkout/preferences');assert.equal(c.body.items[0].unit_price,19.9);assert.equal(c.body.external_reference,order);assert.equal(f.calls.find(x=>x.url.pathname.endsWith('create_checkout')).body.p_mode,'test');assert.equal(f.state.order.payment_status,'pending');assert.equal(f.state.access,false)});
-test('compra individual envia o material e o adicional selecionado na mesma preferência',async()=>{
+test('checkout ignora preço enviado pelo navegador e usa pedido/itens persistidos',async()=>{const f=fixture();const r=await f.backend.dispatch(req('checkout',{products:[product],key,total_cents:1}));assert.equal(r.status,201);assert.equal(r.data.url,mpLink);assert.equal(f.state.order.preference_id,mpOrder);const c=f.calls.find(x=>x.url.pathname==='/v1/orders');assert.equal(c.body.items[0].unit_price,'19.90');assert.equal(c.body.total_amount,'19.90');assert.equal(c.opts.headers['X-Idempotency-Key'],order);assert.equal(c.body.external_reference,order);assert.equal(f.calls.find(x=>x.url.pathname.endsWith('create_checkout')).body.p_mode,'test');assert.equal(f.state.order.payment_status,'pending');assert.equal(f.state.access,false)});
+test('compra individual envia o material e o adicional selecionado no mesmo pedido do Mercado Pago',async()=>{
  const offer={id:other,name:'Simulado complementar',price_cents:1000,materials:[{id:material}]};
  const f=fixture({offer});
  const result=await f.backend.dispatch(req('checkout',{products:[product,offer.id],primary:product,expected_total_cents:2990,key}));
  assert.equal(result.status,201);
- const preference=f.calls.find(call=>call.url.pathname==='/checkout/preferences');
- assert.deepEqual(preference.body.items.map(item=>[item.id,item.unit_price]),[[product,19.9],[offer.id,10]]);
+ const remoteOrder=f.calls.find(call=>call.url.pathname==='/v1/orders');
+ assert.deepEqual(remoteOrder.body.items.map(item=>[item.title,item.unit_price]),[['Resumo','19.90'],[offer.name,'10.00']]);
+ assert.equal(remoteOrder.body.total_amount,'29.90');
 });
 
 test('compra individual recusa adicional indisponível ou preço desatualizado antes de cobrar',async()=>{
@@ -36,7 +50,7 @@ test('compra individual recusa adicional indisponível ou preço desatualizado a
  for(const [extra,total] of [[material,2990],[offer.id,1990]]){
   const f=fixture({offer});
   await assert.rejects(()=>f.backend.dispatch(req('checkout',{products:[product,extra],primary:product,expected_total_cents:total,key})),{status:409});
-  assert.ok(!f.calls.some(call=>call.url.pathname.endsWith('/create_checkout')||call.url.pathname==='/checkout/preferences'));
+  assert.ok(!f.calls.some(call=>call.url.pathname.endsWith('/create_checkout')||call.url.pathname==='/v1/orders'));
  }
 });
 
@@ -51,31 +65,46 @@ test('registra o principal e os adicionais exibidos mesmo quando o pedido leva s
  assert.equal(snapshot.body.p_primary,product);
  assert.deepEqual(snapshot.body.p_offers,[offer.id]);
  assert.deepEqual(snapshot.body.p_products,[product]);
- const preference=f.calls.find(call=>call.url.pathname==='/checkout/preferences');
- assert.deepEqual(preference.body.items.map(item=>item.id),[product]);
+ const remoteOrder=f.calls.find(call=>call.url.pathname==='/v1/orders');
+ assert.deepEqual(remoteOrder.body.items.map(item=>item.title),['Resumo']);
 });
 
-test('uma oferta alterada não registra exposição incorreta nem abre preferência de pagamento',async()=>{
+test('uma oferta alterada não registra exposição incorreta nem cria pedido no Mercado Pago',async()=>{
  const offer={id:other,name:'Simulado complementar',price_cents:1000,materials:[{id:material}]};
  const f=fixture({offer});
  await assert.rejects(()=>f.backend.dispatch(req('checkout',{
   products:[product],primary:product,offered_products:[material],expected_total_cents:1990,key
  })),{status:409});
- assert.ok(!f.calls.some(call=>call.url.pathname.endsWith('/edb_create_offer_checkout')||call.url.pathname==='/checkout/preferences'));
+ assert.ok(!f.calls.some(call=>call.url.pathname.endsWith('/edb_create_offer_checkout')||call.url.pathname==='/v1/orders'));
 });
 
-test('retry reutiliza preferência salva, não cria nova cobrança',async()=>{const f=fixture();for(let i=0;i<2;i++)await f.backend.dispatch(req('checkout',{products:[product],key}));assert.equal(f.calls.filter(x=>x.url.pathname==='/checkout/preferences').length,1)});
-test('webhook assinado consulta MP e grava aprovação; download só depois da aprovação',async()=>{const f=fixture();await assert.rejects(()=>f.backend.dispatch(req('download',{material})),{status:403});await f.backend.dispatch(webhook());assert.equal(f.state.order.payment_status,'approved');const d=await f.backend.dispatch(req('download',{material}));assert.match(d.data.url,/token=short/);assert.equal(f.calls.find(x=>x.url.pathname.startsWith('/storage/v1/object/sign')).body.expiresIn,60)});
-test('assinatura falsificada e valor divergente não liberam material',async()=>{const f=fixture({amount:1});const r=webhook();r.headers['x-signature']='bad';await assert.rejects(()=>f.backend.dispatch(r),{status:401});assert.equal(f.calls.length,0);await assert.rejects(()=>f.backend.dispatch(webhook()),{status:422});assert.equal(f.state.access,false);assert.ok(f.state.audit.some(x=>x.outcome==='error:422'))});
-test('estorno não gera acesso (mock de estado persistido)',async()=>{const f=fixture({payStatus:'refunded',owned:true});await f.backend.dispatch(webhook());assert.equal(f.state.order.payment_status,'refunded');await assert.rejects(()=>f.backend.dispatch(req('download',{material})),{status:403})});
+test('retry reutiliza o pedido salvo no Mercado Pago',async()=>{const f=fixture();for(let i=0;i<2;i++)await f.backend.dispatch(req('checkout',{products:[product],key}));assert.equal(f.calls.filter(x=>x.url.pathname==='/v1/orders').length,1)});
+test('webhook assinado consulta MP e grava aprovação; download só depois da aprovação',async()=>{const f=fixture({linked:true});await assert.rejects(()=>f.backend.dispatch(req('download',{material})),{status:403});await f.backend.dispatch(webhook(undefined,mpOrder.toLowerCase()));assert.equal(f.state.order.payment_status,'approved');const d=await f.backend.dispatch(req('download',{material}));assert.match(d.data.url,/token=short/);assert.equal(f.calls.find(x=>x.url.pathname.startsWith('/storage/v1/object/sign')).body.expiresIn,60)});
+test('assinatura falsificada e valor divergente não liberam material',async()=>{const f=fixture({amount:'1.00',linked:true});const r=webhook();r.headers['x-signature']='bad';await assert.rejects(()=>f.backend.dispatch(r),{status:401});assert.equal(f.calls.length,0);await assert.rejects(()=>f.backend.dispatch(webhook()),{status:422});assert.equal(f.state.access,false);assert.ok(f.state.audit.some(x=>x.outcome==='error:422'))});
+test('estorno não gera acesso (mock de estado persistido)',async()=>{const f=fixture({payStatus:'refunded',owned:true,linked:true});await f.backend.dispatch(webhook());assert.equal(f.state.order.payment_status,'refunded');await assert.rejects(()=>f.backend.dispatch(req('download',{material})),{status:403})});
+test('webhook só grava a order vinculada ao pedido local',async()=>{
+ const f=fixture();
+ await f.backend.dispatch(webhook());
+ assert.equal(f.state.access,false);
+ f.state.order.preference_id=mpOrder.slice(0,-1)+'8';
+ await assert.rejects(()=>f.backend.dispatch(webhook()),{status:422});
+ assert.ok(!f.calls.some(call=>call.url.pathname.endsWith('/record_payment')));
+});
+test('consulta administrativa aceita o ID da Orders API',async()=>{
+ const f=fixture({isAdmin:true,linked:true});
+ await assert.rejects(()=>f.backend.dispatch(req('admin/payment-lookup',{payment:'100'})),{status:400});
+ const result=await f.backend.dispatch(req('admin/payment-lookup',{payment:mpOrder.toLowerCase()}));
+ assert.deepEqual(result.data,{status:'approved',order});
+ assert.equal(f.state.audit.at(-1).payment_id,mpOrder);
+});
 test('sem login, sem downloads e sem admin',async()=>{const f=fixture();for(const [route,body] of [['download',{material}],['admin/dashboard',undefined]])await assert.rejects(()=>f.backend.dispatch(req(route,body,{cookie:''})),{status:401})});
 test('aluno comum não pode liberar manualmente nem consultar admin',async()=>{const f=fixture();for(const [route,body] of [['admin/order-access',{order,override:'grant',reason:'Falha na entrega'}],['admin/direct-grant',{email:'aluno@example.com',product,active:true,reason:'Falha na entrega'}],['admin/dashboard',undefined]])await assert.rejects(()=>f.backend.dispatch(req(route,body)),{status:403});assert.equal(f.state.audit.length,0)});
 test('admin libera, bloqueia e restaura pedido, registrando motivo sem alterar financeiro',async()=>{const f=fixture({isAdmin:true});for(const override of ['grant','block','default']){await f.backend.dispatch(req('admin/order-access',{order,override,reason:'Atendimento conferido'}));assert.equal(f.state.order.access_override,override);assert.equal(f.state.order.payment_status,'pending')}assert.equal(f.state.audit.length,3);await assert.rejects(()=>f.backend.dispatch(req('admin/order-access',{order,override:'grant',reason:'x'})),{status:400})});
 test('concessão direta isola ambiente e envia responsável e justificativa',async()=>{const f=fixture({isAdmin:true});await f.backend.dispatch(req('admin/direct-grant',{email:'aluno@example.com',product,active:true,reason:'Atendimento autorizado'}));assert.deepEqual(f.state.audit[0],{p_actor:user,p_customer:user,p_product:product,p_active:true,p_reason:'Atendimento autorizado',p_mode:'test'})});
-test('cliente não consulta pedido alheio; conciliador autorizado recupera pagamento',async()=>{const f=fixture();f.state.order.customer_id=other;await assert.rejects(()=>f.backend.dispatch(req('reconcile',{order})),{status:403});f.state.order.customer_id=user;const r=await f.backend.dispatch(req('reconcile',{order}));assert.equal(r.data.status,'approved');assert.equal(r.data.checked,1)});
+test('cliente não consulta pedido alheio; conciliador autorizado recupera pagamento',async()=>{const f=fixture({linked:true});f.state.order.customer_id=other;await assert.rejects(()=>f.backend.dispatch(req('reconcile',{order})),{status:403});f.state.order.customer_id=user;const r=await f.backend.dispatch(req('reconcile',{order}));assert.equal(r.data.status,'approved');assert.equal(r.data.checked,1)});
 test('cron protegido por segredo',async()=>{const f=fixture();await assert.rejects(()=>f.backend.dispatch(req('cron/reconcile')),{status:401})});
 
-test('retomada de pedido exige titularidade, ambiente e pagamento não concluído',async()=>{const f=fixture();f.state.order.checkout_url='https://sandbox.mercadopago.com.br/checkout';const r=await f.backend.dispatch(req('resume-checkout',{order}));assert.equal(r.data.url,f.state.order.checkout_url);f.state.order.customer_id=other;await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:403});f.state.order.customer_id=user;f.state.order.payment_status='approved';await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:409});f.state.order.payment_status='pending';f.state.order.payment_mode='live';await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:409})});
+test('retomada de pedido exige titularidade, ambiente e pagamento não concluído',async()=>{const f=fixture({linked:true});const r=await f.backend.dispatch(req('resume-checkout',{order}));assert.equal(r.data.url,f.state.order.checkout_url);f.state.order.customer_id=other;await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:403});f.state.order.customer_id=user;f.state.order.payment_status='approved';await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:409});f.state.order.payment_status='pending';f.state.order.payment_mode='live';await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:409})});
 
 test('login administrativo exige permissão antes de emitir cookies',async()=>{const f=fixture();await assert.rejects(()=>f.backend.dispatch(req('login',{email:'aluno@example.com',password:'valid-password',adminOnly:true})),{status:403});const a=fixture({isAdmin:true});const r=await a.backend.dispatch(req('login',{email:'aluno@example.com',password:'valid-password',adminOnly:true}));assert.equal(r.status,200);assert.equal(r.cookies.length,2)});
 
