@@ -36,6 +36,21 @@ Catálogo por concurso e tipo, busca por cargo/banca, link de produto compartilh
 
 O ID `ORD…` é salvo na coluna existente `orders.preference_id`. Esta alteração dispensa SQL adicional. No painel, use o ID do pedido do Mercado Pago para consultar o pagamento. Preferências pendentes emitidas pela integração anterior precisam de um novo pedido. Para a data de aprovação dos relatórios, a integração usa a data de atualização informada pela API ao confirmar a aprovação pela primeira vez.
 
+### Compra sem conta
+
+1. Aplique `db/guest_checkout.sql` no SQL Editor do projeto Supabase após `db/campaign_offers.sql`.
+2. Configure o SMTP do Supabase Auth e confirme que o **Site URL** é o mesmo domínio de `APP_URL`. Nos modelos **Magic Link** e **Confirm signup**, use um link da loja com `{{ .TokenHash }}` no fragmento. O Supabase pode usar o modelo de cadastro quando o e-mail é novo.
+
+   ```html
+   <p>Use este link para acessar sua conta no Edital de Bolso.</p>
+   <p><a href="{{ .SiteURL }}/?purchase_access=1#token_hash={{ .TokenHash }}">Abrir minha biblioteca</a></p>
+   <p>Os materiais de uma compra ficam disponíveis após a confirmação do pagamento.</p>
+   ```
+
+3. Configure `EDB_GUEST_CHECKOUT_ENABLED=true` na Vercel e faça um redeploy. Com `MP_MODE=test`, inicie uma compra sem sessão, selecione um adicional, pague com cartão de teste e confira o link recebido no e-mail informado. A confirmação do link associa os pedidos aprovados à conta que comprovar o controle desse e-mail.
+
+O webhook envia o link somente após aprovação verificada no Mercado Pago. A tela de retorno permite solicitar um novo envio. Anexos pagos permanecem privados e são acessados pela biblioteca.
+
 ### Cookies e privacidade
 
 `public/cookies.html` documenta as tecnologias necessárias. O aviso não é um aceite de marketing, nem existe carregamento de cookies opcionais nesta versão. Antes de adicionar Meta Pixel, analytics ou qualquer tracker, implementar consentimento granular prévio, recusa equivalente, revogação e registro de escolhas; não carregar scripts opcionais até consentimento válido. Completar identificação do controlador e canal de atendimento antes de produção comercial. Revisar política geral, bases legais, retenção e prestadores.

@@ -106,3 +106,17 @@ test('checkout inclui o formulário de oito caracteres e os adicionais no HTML i
 test('o filtro de concursos agrupa materiais e ordena as opções',()=>{
  assert.deepEqual(contestsWithCounts([{org:'TJ-PB'},{org:'IBGE'},{org:'IBGE'}]),[['IBGE',2],['TJ-PB',1]]);
 });
+
+test('checkout de visitante mostra apenas o e-mail e habilita o botão de pagamento',async()=>{
+ const {purchaseMarkup}=await import('../public/checkout.mjs');
+ const product={id:a,name:'Resumos',price_cents:1990,bumps:[{id:b,name:'Combo',price_cents:2490}]};
+ const html=purchaseMarkup(product,{paymentsEnabled:true,guestCheckout:true});
+ assert.match(html,/E-mail para receber o acesso/);
+ assert.match(html,/form="purchase-pay" required/);
+ assert.doesNotMatch(html,/name="password"/);
+ assert.match(html,/<button class="btn primary" type="submit" *>Ir para o Mercado Pago/);
+ assert.match(html,/data-purchase-addon/);
+ const returning=purchaseMarkup(product,{paymentsEnabled:true,guestCheckout:true,authMode:'login'});
+ assert.match(returning,/name="password"/);
+ assert.match(returning,/Continuar só com e-mail/);
+});

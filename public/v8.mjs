@@ -120,7 +120,12 @@ export function salesMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'
   ${contentsBlock}${sampleBlock}
   ${benefits.length?`<section class="edb-sales-block"><h2>Como o material ajuda nos estudos</h2>${list(benefits)}</section>`:''}
   ${l.syllabus?.length?`<section class="edb-sales-block"><h2>Conteúdo programático</h2>${list(l.syllabus)}</section>`:''}
-  <section class="edb-sales-offer" aria-labelledby="oferta-titulo">
+  <section class="edb-sales-block"><h2>Como funciona a compra</h2><ol class="edb-sales-content">
+    <li><strong>${config.guestCheckout?'Informe seu e-mail':'Entre na sua conta'}</strong><p>${config.guestCheckout?'Use o endereço onde quer receber o acesso ao material.':'Use o e-mail da conta que vai receber os arquivos.'}</p></li>
+    <li><strong>Pague pelo Mercado Pago</strong><p>Revise o total e escolha a forma de pagamento no checkout.</p></li>
+    <li><strong>Acesse os PDFs</strong><p>${config.guestCheckout?'Depois da confirmação, você recebe por e-mail o link da biblioteca.':'Os PDFs aparecem na sua biblioteca após a confirmação do pagamento.'}</p></li>
+   </ol></section>
+  <section id="oferta" class="edb-sales-offer" aria-labelledby="oferta-titulo">
    <div><h2 id="oferta-titulo">${esc(p.name)}</h2>${facts.length?`<p class="edb-sales-offer-facts">${facts.map(([n,one,many])=>esc(n)+' '+(Number(n)===1?one:many)).join(' · ')}</p>`:''}<p>Os PDFs ficam na sua biblioteca após a confirmação do pagamento.</p></div>
    <div class="edb-sales-offer-price"><small>Pagamento único</small><strong>${cash(p.price_cents)}</strong>${buy||`<p class="edb-sales-note">${esc(status)}</p>`}</div>
   </section>
