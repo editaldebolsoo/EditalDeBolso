@@ -13,6 +13,31 @@ export function shell(tab,html,cfg,mail){
  const navItems=(from,to)=>nav.slice(from,to).map(([v,t,i])=>'<button type="button" data-act="tab" data-id="'+v+'" '+(tab===v?'aria-current="page" class="selected"':'')+'>'+icon(i)+'<span>'+t+'</span></button>').join('');
  return '<div class="v9-shell"><div class="v92-mobile-nav"><button type="button" class="v92-menu-toggle" data-mobile-menu aria-controls="v92-admin-sidebar" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Menu</span></button><strong>edital de bolso<span>.</span></strong><button type="button" class="v92-mobile-exit" data-act="logout" aria-label="Encerrar sessão">'+icon('logout')+'</button></div><aside class="v9-sidebar" id="v92-admin-sidebar"><a class="v9-brand" href="/admin"><span class="v91-mark"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><path d="M6 4h20l8 8v24H6z" fill="#fff7e9"/><path d="M26 4v8h8" fill="#ff784b"/><path d="m12 18 5 5 9-10" fill="none" stroke="#14253a" stroke-width="3" stroke-linecap="round"/><path d="M3 26h34v10H3z" fill="#ff784b"/></svg></span><div>edital de bolso<span>.</span><small>ADMINISTRAÇÃO</small></div></a><nav aria-label="Administração"><p class="v9-side-label">OPERAÇÃO</p>'+navItems(0,6)+'<p class="v9-side-label">CRESCIMENTO</p>'+navItems(6,9)+'<p class="v9-side-label">SISTEMA</p>'+navItems(9,12)+'</nav><div class="v9-side-bottom"><a href="/" class="v91-store">Ver loja '+icon('arrow')+'</a><div class="v91-account"><span class="v91-avatar">EB</span><div><b>Administração</b><small>'+esc(mail)+'</small></div></div><button class="v91-signout" data-act="logout">'+icon('logout')+' Encerrar sessão</button></div></aside><div class="v9-work"><div class="v9-top"><span>Painel <span class="v91-separator">/</span> '+esc(nav.find(x=>x[0]===tab)?.[1]||'Visão geral')+'</span><div class="row"><span class="v9-env"><span class="v91-dot"></span>'+(cfg.mode==='test'?'Homologação':'Produção')+'</span><button class="v91-iconbtn" data-act="tab" data-id="security" aria-label="Segurança e atividade">'+icon('shield')+'</button><button class="v91-iconbtn" data-act="refresh-admin" aria-label="Atualizar dados">'+icon('refresh')+'</button></div></div><div class="v91-content"><div class="v9-head"><div><p class="section-kicker">GESTÃO EDITORIAL</p><h1>'+esc(nav.find(x=>x[0]===tab)?.[1]||'Visão geral')+'</h1><p class="sub">'+(tab==='overview'?'Acompanhe os resultados e a operação da sua loja.':'Gerencie sua operação com segurança.')+'</p></div><div class="row">'+btn('+ Novo material','new-material','','primary')+'</div></div>'+html+'</div></div></div>'
 }
+export function adminMFA(status, enrollment){
+ const logout=btn('Sair','logout');
+ const factors=status.factors||[];
+ if(!enrollment&&!factors.length){
+  if(!status.setup_configured){
+   return '<p class="notice">Para cadastrar o primeiro autenticador, configure EDB_ADMIN_SETUP_CODE nas variáveis da Vercel e faça um redeploy.</p>'+btn('Tentar novamente','retry-admin')+logout;
+  }
+  return `<p class="notice">Configure a autenticação em duas etapas para acessar o painel.</p>
+   <form data-form="admin-mfa-enroll">
+    <label class="field">Código de instalação<input name="setup_code" type="password" autocomplete="off" minlength="24" required></label>
+    <button class="btn primary" type="submit">Configurar autenticador</button>
+    <p class="error-message" role="alert"></p>
+   </form>`+logout;
+ }
+ const factor=enrollment
+  ?`<p>Adicione a chave abaixo ao seu app autenticador como um código baseado em tempo.</p><p class="mono">${esc(enrollment.secret)}</p><input type="hidden" name="factor_id" value="${esc(enrollment.factor_id)}">`
+  :`<label class="field">Autenticador<select name="factor_id" required>${factors.map(f=>`<option value="${esc(f.id)}">${esc(f.name||'Edital de Bolso')}</option>`).join('')}</select></label>`;
+ return `<form data-form="admin-mfa-verify">
+   ${factor}
+   <label class="field">Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+   <button class="btn primary" type="submit">Confirmar acesso</button>
+   <p class="error-message" role="alert"></p>
+  </form>`+logout;
+}
+
 export function productState(p){return p.deleted_at?'Lixeira':p.archived_at?'Arquivado':p.active?'Publicado':'Rascunho'}
 export function productCards(ps,selected='active',search=''){
  const states=[['active','Materiais ativos'],['Publicado','Publicados'],['Rascunho','Rascunhos'],['Arquivado','Arquivados'],['Lixeira','Lixeira']];

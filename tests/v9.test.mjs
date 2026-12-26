@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createV9,claims,authorizedBearer,freshMFA} from '../lib/v9.mjs';
-import {shell,productCards} from '../public/admin-v9.mjs';
+import {shell,productCards,adminMFA} from '../public/admin-v9.mjs';
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',session='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const token=(c={})=>'e30.'+Buffer.from(JSON.stringify({sub:user,session_id:session,exp:Math.floor(Date.now()/1000)+600,aal:'aal1',...c})).toString('base64url')+'.test';
 const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only',SUPABASE_PUBLISHABLE_KEY:'test-public'};
@@ -13,6 +13,24 @@ test('V9 persistent rate limit denies abusive calls',async()=>{const {v,calls}=f
 test('V9 admin routes fail closed for missing session',async()=>{const {v}=fixture();for(const route of ['security/sessions','security/revoke','admin/expenses','admin/archive-product','admin/download-log','admin/ops'])await assert.rejects(()=>v.route({route,method:'GET',req:{headers:{}},url:new URL('https://example.test'),body:{}}),{status:401})});
 test('V9 cron bearer comparison handles unequal unicode byte lengths',()=>{assert.equal(authorizedBearer('Bearer secret','secret'),true);assert.equal(authorizedBearer('Bearer ééé','secret'),false);assert.equal(authorizedBearer('Bearer ','') ,false)});
 test('V9 UI escapes product and identity data and suppresses archived publish',()=>{const html=productCards([{id:session,name:'<script>alert(1)</script>',org:'IBGE',price_cents:1990,archived_at:'2026-12-26',materials:[{id:user}]}]);assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<script>'));assert.ok(!html.includes('data-act="publish-product"'));assert.ok(shell('products','',{},'<img>').includes('&lt;img&gt;'))});
+test('primeiro acesso administrativo mostra instalação apenas quando há código no servidor',()=>{
+ const unavailable=adminMFA({setup_configured:false,factors:[]});
+ assert.match(unavailable,/EDB_ADMIN_SETUP_CODE/);
+ assert.doesNotMatch(unavailable,/name="setup_code"/);
+ const configured=adminMFA({setup_configured:true,factors:[]});
+ assert.match(configured,/data-form="admin-mfa-enroll"/);
+ assert.match(configured,/name="setup_code" type="password"/);
+});
+test('formulário confirma o primeiro fator e volta a usar fatores verificados no próximo acesso',()=>{
+ const enrollment=adminMFA({},{factor_id:session,secret:'ABCDEF123456'});
+ assert.match(enrollment,/data-form="admin-mfa-verify"/);
+ assert.ok(enrollment.includes('name="factor_id" value="'+session+'"'));
+ assert.match(enrollment,/ABCDEF123456/);
+ const returning=adminMFA({factors:[{id:session,name:'<Meu autenticador>'}]});
+ assert.match(returning,/name="code"/);
+ assert.match(returning,/&lt;Meu autenticador&gt;/);
+ assert.doesNotMatch(returning,/name="setup_code"|ABCDEF123456/);
+});
 
 import {chart,overview,createAdmin} from '../public/admin-v9.mjs';
 import {validateSeller} from '../lib/v9.mjs';
