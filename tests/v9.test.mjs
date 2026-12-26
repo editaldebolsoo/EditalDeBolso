@@ -5,9 +5,17 @@ import {shell,productCards,adminMFA} from '../public/admin-v9.mjs';
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',session='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const token=(c={})=>'e30.'+Buffer.from(JSON.stringify({sub:user,session_id:session,exp:Math.floor(Date.now()/1000)+600,aal:'aal1',...c})).toString('base64url')+'.test';
 const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only',SUPABASE_PUBLISHABLE_KEY:'test-public'};
-function fixture({mfa=false,state={active:true,admin:true,aal:'aal1',factors:[]},rate=true}={}){const calls=[];const v=createV9({env:{...env,EDB_ADMIN_MFA_REQUIRED:String(mfa)},rpc:async(n,a)=>{calls.push({n,a});return n==='edb_session_status'?state:rate},db:async()=>[],current:async()=>{throw Object.assign(Error('Sem sessão'),{status:401})}});return {v,calls}}
+function fixture({mfa,state={active:true,admin:true,aal:'aal1',factors:[]},rate=true}={}){const calls=[];const config={...env};if(mfa!==undefined)config.EDB_ADMIN_MFA_REQUIRED=String(mfa);const v=createV9({env:config,rpc:async(n,a)=>{calls.push({n,a});return n==='edb_session_status'?state:rate},db:async()=>[],current:async()=>{throw Object.assign(Error('Sem sessão'),{status:401})}});return {v,calls}}
 test('V9 rejects mismatched, expired and malformed session claims',()=>{for(const t of [token({sub:session}),token({exp:1}),'invalid',token({session_id:'x'})])assert.throws(()=>claims(t,user),{status:401})});
 test('V9 deferred MFA allows only active admin session',async()=>{const {v}=fixture();assert.equal((await v.guard({id:user},token(),{method:'POST'},true)).admin,true);for(const state of [{active:false},{active:true,admin:false}])await assert.rejects(()=>fixture({state}).v.guard({id:user},token(),{method:'GET'},true),{status:state.active?403:401})});
+test('MFA desativado permite que o admin acesse o painel com senha mesmo com fator cadastrado',async()=>{
+ const state={active:true,admin:true,aal:'aal1',factors:[{id:session}]};
+ for(const mfa of [undefined,false]){
+  const status=await fixture({mfa,state}).v.guard({id:user},token(),{method:'POST'},true);
+  assert.equal(status.required,false);
+ }
+ await assert.rejects(()=>fixture({mfa:true,state}).v.guard({id:user},token(),{method:'POST'},true),{code:'MFA_REQUIRED'});
+});
 test('V9 MFA configured fails closed and cannot rely on JWT alone',async()=>{const {v}=fixture({mfa:true,state:{active:true,admin:true,aal:'aal2',factors:[{id:session}],app_mfa:false}});await assert.rejects(()=>v.guard({id:user},token({aal:'aal2'}),{method:'GET'},true),{code:'MFA_REQUIRED'})});
 test('V9 persistent rate limit denies abusive calls',async()=>{const {v,calls}=fixture({rate:false});await assert.rejects(()=>v.preflight('login',{headers:{},remoteAddress:'127.0.0.1'},{email:'example@example.com'}),{status:429});assert.match(calls[0].a.p_subject,/^[0-9a-f]{64}$/);assert.equal(calls.length,1)});
 test('V9 admin routes fail closed for missing session',async()=>{const {v}=fixture();for(const route of ['security/sessions','security/revoke','admin/expenses','admin/archive-product','admin/download-log','admin/ops'])await assert.rejects(()=>v.route({route,method:'GET',req:{headers:{}},url:new URL('https://example.test'),body:{}}),{status:401})});
