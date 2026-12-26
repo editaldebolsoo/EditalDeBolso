@@ -27,7 +27,7 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
   return response({id:mpOrder,type:'online',processing_mode:'manual',external_reference:order,user_id:'123',currency:'BRL',total_amount:amount,total_paid_amount:amount,status:payStatus,status_detail:payStatus==='processed'?'accredited':payStatus,last_updated_date:'2026-12-23T10:00:00Z'});
  }
  if(p.endsWith('/rpc/edb_claim_guest_orders'))return response(1);if(p.endsWith('/rpc/record_payment')){state.order.payment_status=b.p_status;state.access=b.p_status==='approved';return response(b.p_status)}if(p==='/rest/v1/audit_log'){state.audit.push(...(Array.isArray(b)?b:[b]));return response(null,201)}if(p==='/rest/v1/webhook_log'){state.audit.push(b);return response(null,201)}if(p==='/rest/v1/materials')return response(u.searchParams.has('product_id')&&u.searchParams.get('product_id')!=='eq.'+product?[]:[{id:material,product_id:product,name:'Resumo.pdf',storage_path:product+'/file.pdf'}]);if(p.startsWith('/storage/v1/object/sign/'))return response({signedURL:'/object/sign/materials/test.pdf?token=short'});if(p.endsWith('/rpc/set_order_access')){state.order.access_override=b.p_override;state.audit.push(b);return response(null)}if(p.endsWith('/rpc/set_direct_grant')){state.audit.push(b);return response(null)}if(p==='/rest/v1/products'){
- if(u.searchParams.get('edb_preview_assets.kind')==='eq.cover')return response(state.products);
+ if(u.searchParams.get('order')==='created_at.desc'&&u.searchParams.get('edb_preview_assets.kind')==='eq.cover')return response(state.products);
  if(u.searchParams.get('id')?.startsWith('in.(')&&u.searchParams.get('select')?.startsWith('id,active')){
   const selected=u.searchParams.get('id').slice(4,-1).split(',');
   const results=state.products.filter(row=>selected.includes(row.id)&&!row.archived_at&&!row.deleted_at&&(!u.searchParams.has('active')||u.searchParams.get('active')==='eq.'+row.active));
@@ -38,7 +38,7 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
  if(u.searchParams.get('id')==='eq.'+product)return response([{id:product,name:'Resumo',price_cents:1990,landing:{bump_product_ids:[offer.id]},materials:[{id:material}]}]);
  if(u.searchParams.get('id')==='in.('+offer.id+')')return response([offer]);
  return response([])
-}throw Error('Unexpected route: '+raw)};const backend=createBackend({...env,EDB_GUEST_CHECKOUT_ENABLED:String(guestCheckout)},fake);return {state,calls,backend};}
+}throw Error('Unexpected route: '+raw)};const backend=createBackend({...env,EDB_GUEST_CHECKOUT_ENABLED:guestCheckout===null?undefined:String(guestCheckout)},fake);return {state,calls,backend};}
 const req=(route,body,headers={})=>({url:'/api/'+route,method:body===undefined?'GET':'POST',body,headers:{origin:env.APP_URL,'content-type':'application/json',cookie:'edb_at='+token,...headers}});
 function webhook(body={type:'order',data:{id:mpOrder}},queryId=mpOrder){
  const ts=String(Math.floor(Date.now()/1000)),rid='request';
@@ -159,7 +159,7 @@ test('prévia privada exige administrador e anexo do material selecionado',async
 
 test('catálogo retorna a capa cadastrada e mantém materiais sem capa',async()=>{
  const f=fixture({catalogProducts:[
-  {id:product,name:'Resumo visual',edb_preview_assets:[{id:material}]},
+  {id:product,name:'Resumo visual',edb_preview_assets:[{id:material,kind:'cover'}]},
   {id:other,name:'Simulado',edb_preview_assets:[]}
  ]});
  const result=await f.backend.dispatch(req('catalog'));
@@ -191,7 +191,7 @@ test('cadastro aceita oito caracteres e recusa senhas mais curtas',async()=>{
 
 test('visitante cria pedido com e-mail e adicional sem autenticação ou envio prévio',async()=>{
  const offer={id:other,name:'Combo',price_cents:1000,materials:[{id:material}]};
- const f=fixture({guestCheckout:true,offer,amount:'29.90'});
+ const f=fixture({guestCheckout:null,offer,amount:'29.90'});
  const payload={primary:product,products:[product,other],offered_products:[other],expected_total_cents:2990,key,guest_email:' ALUNO@example.com '};
  const started=await f.backend.dispatch(req('checkout',payload,{cookie:''}));
  assert.equal(started.status,201);

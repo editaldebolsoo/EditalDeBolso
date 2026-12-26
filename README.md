@@ -47,7 +47,7 @@ O ID `ORD…` é salvo na coluna existente `orders.preference_id`. Esta alteraç
    <p>Os materiais de uma compra ficam disponíveis após a confirmação do pagamento.</p>
    ```
 
-3. Configure `EDB_GUEST_CHECKOUT_ENABLED=true` na Vercel e faça um redeploy. Com `MP_MODE=test`, inicie uma compra sem sessão, selecione um adicional, pague com cartão de teste e confira o link recebido no e-mail informado. A confirmação do link associa os pedidos aprovados à conta que comprovar o controle desse e-mail.
+3. Em `MP_MODE=test` o checkout de visitante fica ativo por padrão. Use `EDB_GUEST_CHECKOUT_ENABLED=false` para pausar essa modalidade. Inicie uma compra sem sessão, selecione um adicional, pague com cartão de teste e confira o link recebido no e-mail informado. A confirmação do link associa os pedidos aprovados à conta que comprovar o controle desse e-mail. Depois de validar a entrega, configure `EDB_GUEST_CHECKOUT_ENABLED=true` para usar o fluxo com `MP_MODE=live`.
 
 O webhook envia o link somente após aprovação verificada no Mercado Pago. A tela de retorno permite solicitar um novo envio. Anexos pagos permanecem privados e são acessados pela biblioteca.
 

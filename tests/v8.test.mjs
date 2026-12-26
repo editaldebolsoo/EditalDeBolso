@@ -89,9 +89,10 @@ test('blocos de conteúdo personalizados são validados no layout padrão',()=>{
  assert.throws(()=>normalizeLanding({sales_modules:[{title:'Sem descrição'}]}),{status:400});
 });
 test('checkout inclui o formulário de oito caracteres e os adicionais no HTML inicial',async()=>{
- const product={id:a,name:'Resumos',org:'IBGE',description:'Material de teste.',price_cents:1990,landing:{bump_product_ids:[b]},materials:[{id:c}],edb_preview_assets:[]};
+ const cover={id:c,kind:'cover',mime:'image/webp'};
+ const product={id:a,name:'Resumos',org:'IBGE',description:'Material de teste.',price_cents:1990,landing:{bump_product_ids:[b]},materials:[{id:c}],edb_preview_assets:[cover]};
  const v8=createV8({env:{MP_MODE:'test'},db:async route=>route.includes('id=in.')
-  ?[{id:b,name:'Combo extra',price_cents:2490,materials:[{id:c}]}]:[product],
+  ?[{id:b,name:'Combo extra',price_cents:2490,materials:[{id:c}],edb_preview_assets:[cover]}]:[product],
   appUrl:()=>new URL('https://edital.example.com'),payReady:()=>true});
  const request=req('landing-page');
  request.url.search=new URLSearchParams({slug:'resumos-'+a,view:'checkout'});
@@ -102,6 +103,34 @@ test('checkout inclui o formulário de oito caracteres e os adicionais no HTML i
  assert.match(html,/Combo extra/);
  assert.match(html,/Resumo do pedido/);
  assert.match(html,/inert aria-busy="true"/);
+ assert.ok(html.includes('src="/api/preview?product='+a+'&amp;asset='+c+'" alt="" width="48" height="60" decoding="async" fetchpriority="high"'));
+ assert.ok(html.includes('src="/api/preview?product='+b+'&amp;asset='+c+'" alt="" width="48" height="60" decoding="async" loading="lazy"'));
+});
+
+test('imagens publicadas são entregues diretamente e rascunhos exigem sessão administrativa',async()=>{
+ const calls=[],bytes=Buffer.from('RIFF....WEBP');
+ let published=true;
+ const v8=createV8({env:{SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'service-secret'},
+  db:async query=>{calls.push(query);return published?[{mime:'image/webp',storage_path:a+'/'+b+'.webp'}]:[]},
+  current:async()=>{throw Object.assign(Error('Acesso restrito'),{status:401})},
+  fetcher:async(url,options)=>{
+   assert.equal(url,'https://project.supabase.co/storage/v1/object/authenticated/edb-previews/'+a+'/'+b+'.webp');
+   assert.equal(options.redirect,'error');
+   return new Response(bytes);
+  }});
+ const request=req('preview');
+ request.url.search=new URLSearchParams({product:a,asset:b});
+ const image=await v8.route(request);
+ assert.equal(image.status,200);
+ assert.equal(image.contentType,'image/webp');
+ assert.match(image.cacheControl,/^public/);
+ assert.deepEqual(Buffer.from(await new Response(image.stream).arrayBuffer()),bytes);
+ assert.equal(calls.length,1);
+ assert.match(calls[0],/products!inner\(id\)&products.active=eq.true&products.archived_at=is.null&products.deleted_at=is.null/);
+ published=false;
+ await assert.rejects(()=>v8.route(request),{status:404});
+ request.url.searchParams.set('draft','1');
+ await assert.rejects(()=>v8.route(request),{status:401});
 });
 test('o filtro de concursos agrupa materiais e ordena as opções',()=>{
  assert.deepEqual(contestsWithCounts([{org:'TJ-PB'},{org:'IBGE'},{org:'IBGE'}]),[['IBGE',2],['TJ-PB',1]]);

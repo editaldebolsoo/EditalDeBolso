@@ -1,6 +1,10 @@
 const esc=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const cash=cents=>currency.format(cents/100);
+function purchaseCover(item,primary=false){
+ if(!item.cover_url)return '';
+ return `<img class="purchase-cover" src="${esc(item.cover_url)}" alt="" width="48" height="60" decoding="async" ${primary?'fetchpriority="high"':'loading="lazy"'}>`;
+}
 const field=(label,name,type,value,attributes)=>`<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attributes}></label>`;
 const availableAddons=(product,owned)=>product.bumps.filter(item=>!owned.has(item.id));
 function itemsFor(product,paymentsEnabled,owned,selected){
@@ -50,7 +54,7 @@ export function purchaseMarkup(product,{
   return `
     <a class="purchase-back" href="${esc(backUrl)}">← Voltar ao material</a>
     <h1>Finalizar compra</h1>
-    <p class="purchase-lead">${esc(title)}</p>
+    <div class="purchase-lead">${purchaseCover(product,true)}<p>${esc(title)}</p></div>
     ${paymentsEnabled?'':'<p class="notice">Pagamento indisponível no momento.</p>'}
     ${owned.has(product.id)?'<div class="notice">Este material já está na sua biblioteca. <button class="purchase-text-button" type="button" data-page="library">Abrir biblioteca</button></div>':''}
     <div class="purchase-layout" ${booting?'inert aria-busy="true"':''}>
@@ -59,7 +63,7 @@ export function purchaseMarkup(product,{
         ${canPay&&options.length?`<fieldset class="purchase-card purchase-addons"><legend>Complemente seus estudos</legend><p class="sub">Selecione os materiais que quer incluir na compra.</p>${options.map(item=>`
           <label class="purchase-addon">
             <input type="checkbox" data-purchase-addon value="${esc(item.id)}" ${selected.has(item.id)?'checked':''}>
-            <span class="purchase-addon-copy"><strong>${esc(item.name)}</strong><small>${esc(item.description)}</small></span>
+            <span class="purchase-addon-material">${purchaseCover(item)}<span class="purchase-addon-copy"><strong>${esc(item.name)}</strong><small>${esc(item.description)}</small></span></span>
             <span class="purchase-addon-price">+ ${cash(item.price_cents)}</span>
           </label>`).join('')}</fieldset>`:''}
       </div>
@@ -121,7 +125,12 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
   document.title='Finalizar compra | Edital de Bolso';
   const draft=readDraft();
   selected=new Set(draft.product===id&&Array.isArray(draft.items)?draft.items.filter(item=>product.bumps.some(option=>option.id===item)):[]);
-  await refreshAccount();
+  const initialLayout=initialProduct&&root.querySelector('.purchase-layout[inert]');
+  if(initialLayout&&!selected.size&&!getAccount()&&authMode==='signup'&&
+     initialProduct.paymentsEnabled===getConfig().paymentsEnabled&&initialProduct.guestCheckout===getConfig().guestCheckout){
+   initialLayout.removeAttribute('inert');
+   initialLayout.removeAttribute('aria-busy');
+  }else await refreshAccount();
   return product;
  }
 

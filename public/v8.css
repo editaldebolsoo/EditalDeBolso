@@ -36,7 +36,10 @@
 .purchase-page { max-width: 1120px; padding-top: clamp(24px, 5vw, 56px); padding-bottom: clamp(48px, 10vw, 110px); }
 .purchase-back { display: inline-block; margin-bottom: 20px; color: #3f5265; text-underline-offset: 4px; }
 .purchase-page h1 { font-size: clamp(31px, 5vw, 53px); line-height: 1.08; margin: 0 0 8px; }
-.purchase-lead { color: #3f5265; margin: 0 0 26px; overflow-wrap: anywhere; }
+.purchase-lead { display: flex; align-items: center; gap: 12px; color: #3f5265; margin: 0 0 26px; overflow-wrap: anywhere; }
+.purchase-lead p { margin: 0; }
+.purchase-cover { flex: none; width: 48px; height: 60px; object-fit: contain; border-radius: 4px; background: #eef2f5; }
+.purchase-lead .purchase-cover { width: 56px; height: 70px; }
 .purchase-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; gap: clamp(16px, 4vw, 38px); }
 .purchase-layout:has(.purchase-details:empty) { grid-template-columns: minmax(0, 480px); }
 .purchase-details { display: grid; gap: 20px; min-width: 0; }
@@ -73,7 +76,8 @@
 }
 .purchase-addon:has(input:checked) { border-color: #315a79; box-shadow: inset 0 0 0 1px #315a79; background: #eef6fc; }
 .purchase-addon input { width: 19px; height: 19px; margin: 2px 0 0; accent-color: #14253a; }
-.purchase-addon-copy { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.purchase-addon-material { display: flex; min-width: 0; align-items: flex-start; gap: 9px; }
+.purchase-addon-copy { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
 .purchase-addon-copy small { color: #485a6a; line-height: 1.45; }
 .purchase-addon-price { white-space: nowrap; font-weight: 750; color: #244968; }
 .purchase-summary { position: sticky; top: 100px; background: #fff9ee; border-color: #e5d9c6; }

@@ -39,6 +39,26 @@ function offerReport({principal=[],bumps=[],campaigns=[]}={}){
 }
 const section=(title,content)=>content?'<section class="v8-section"><h2>'+esc(title)+'</h2>'+content+'</section>':'';
 const list=a=>Array.isArray(a)&&a.length?'<ul class="v8-list">'+a.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'';
+async function preparePreview(file,kind){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||typeof createImageBitmap!=='function')return file;
+ const bitmap=await createImageBitmap(file);
+ try{
+  const maxEdge=kind==='cover'?1100:1800;
+  const scale=Math.min(1,maxEdge/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const context=canvas.getContext('2d');
+  if(!context)return file;
+  context.imageSmoothingQuality='high';
+  context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  const webp=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',kind==='cover'?.82:.88));
+  if(webp?.type!=='image/webp'||webp.size>=file.size)return file;
+  return new File([webp],file.name.replace(/\.[^.]+$/,'')+'.webp',{type:'image/webp'});
+ }finally{
+  bitmap.close();
+ }
+}
 export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'?view=checkout'){
  const l=p.landing||{},assets=p.assets||[],cover=assets.find(a=>a.kind==='cover'),gallery=assets.filter(a=>a.kind==='gallery'),samples=assets.filter(a=>a.kind==='sample'),title=l.commercial_title||p.name;
  const href=a=>'/api/preview?product='+encodeURIComponent(p.id)+'&asset='+encodeURIComponent(a.id)+(draft?'&draft=1':'');
@@ -65,10 +85,10 @@ export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)
      </div>
    </div>
    <div class="v8-visual">
-     ${cover?`<img class="v8-cover" src="${esc(href(cover))}" alt="Capa de ${esc(title)}" fetchpriority="high">`:`<div class="v8-placeholder"><small>EDITAL DE BOLSO</small><h2>${esc(title)}</h2><small>Material digital em PDF</small></div>`}
+     ${cover?`<img class="v8-cover" src="${esc(href(cover))}" alt="Capa de ${esc(title)}" fetchpriority="high" decoding="async">`:`<div class="v8-placeholder"><small>EDITAL DE BOLSO</small><h2>${esc(title)}</h2><small>Material digital em PDF</small></div>`}
    </div>
  </div>`+
- section('Veja por dentro',gallery.length?'<div class="v8-gallery">'+gallery.map(a=>'<a href="'+esc(href(a))+'" target="_blank" rel="noopener"><img src="'+esc(href(a))+'" alt="'+esc(a.name)+'" loading="lazy"><span>'+esc(a.name)+'</span></a>').join('')+'</div>':'')+
+ section('Veja por dentro',gallery.length?'<div class="v8-gallery">'+gallery.map(a=>'<a href="'+esc(href(a))+'" target="_blank" rel="noopener"><img src="'+esc(href(a))+'" alt="'+esc(a.name)+'" loading="lazy" decoding="async"><span>'+esc(a.name)+'</span></a>').join('')+'</div>':'')+
  section('Amostras gratuitas',samples.length?samples.map(a=>'<a class="btn outline v8-sample" data-v8-sample="'+esc(p.id)+'" href="'+esc(href(a))+'" target="_blank" rel="noopener">'+esc(a.name)+' · abrir amostra</a>').join(''):'')+
  section('O que está incluso',list(String(p.includes_text||'').split('\n').filter(Boolean)))+
  section('Conteúdo programático',list(l.syllabus))+section('Por que estudar com este material?',list(l.benefits))+
@@ -241,7 +261,22 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
  async function submit(kind,id,d,form){
   if(kind==='v8-consent'){await choose(d.analytics==='on',d.marketing==='on');return true}
   if(kind==='v8-landing'){const faq=String(d.faq||'').split('\n').filter(x=>x.trim()).map(x=>{const i=x.indexOf('|');if(i<1)throw Error('Use pergunta | resposta em cada linha do FAQ.');return {q:x.slice(0,i).trim(),a:x.slice(i+1).trim()}});const modules=String(d.sales_modules||'').split('\n').filter(x=>x.trim()).map(x=>{const i=x.indexOf('|');if(i<1)throw Error('Use título | descrição em cada bloco da landing.');return {title:x.slice(0,i).trim(),description:x.slice(i+1).trim()}});await request('admin/landing',{product:id,landing:{sales_headline:d.sales_headline,sales_intro:d.sales_intro,sales_body:d.sales_body,sales_modules:modules,commercial_title:d.commercial_title,seo_description:d.seo_description,page_count:d.page_count,syllabus:d.syllabus,benefits:d.benefits,faq,bump_product_ids:form.getAll('bump_product').filter(Boolean),demo:d.question?.trim()?{question:d.question,options:d.options.split('\n').filter(x=>x.trim()),correct:d.correct?Number(d.correct)-1:-1,explanation:d.explanation}:null}});close();await reloadAdmin();toast('Apresentação salva.');return true}
-  if(kind==='v8-asset'){const file=form.get('file');if(!file?.size||file.size>10485760)throw Error('Selecione arquivo de até 10 MB.');const payload={product:id,kind:d.kind,mime:file.type,name:file.name,size:file.size};const signed=await request('admin/preview-upload',payload);const u=new URL(signed.url);if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error('URL de upload inválida.');const r=await fetch(u.href,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});if(!r.ok)throw Error('Falha no envio.');await request('admin/preview-finish',{...payload,path:signed.path});await reloadAdmin();assets(id);toast('Arquivo anexado.');return true}
+  if(kind==='v8-asset'){
+   const original=form.get('file');
+   if(!original?.size||original.size>10485760)throw Error('Selecione arquivo de até 10 MB.');
+   const file=await preparePreview(original,d.kind);
+   const payload={product:id,kind:d.kind,mime:file.type,name:original.name,size:file.size};
+   const signed=await request('admin/preview-upload',payload);
+   const u=new URL(signed.url);
+   if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error('URL de upload inválida.');
+   const r=await fetch(u.href,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
+   if(!r.ok)throw Error('Falha no envio.');
+   await request('admin/preview-finish',{...payload,path:signed.path});
+   await reloadAdmin();
+   assets(id);
+   toast('Arquivo anexado.');
+   return true;
+  }
   if(kind==='v8-pixel'){await request('marketing/admin/pixel',{product:id,mode:d.mode,pixel:d.pixel});toast('Configuração salva.');return true}
   if(kind==='v8-campaign'){const p=adminProduct(id);for(const k of keys)if(d[k]&&!cleanUTM(d)[k])throw Error('UTM inválida. Use códigos sem dados pessoais.');document.getElementById('v8-campaign-link').value=buildCampaign(location.origin,p,d);return true}
   if(kind==='v8-report'){await report(d);return true}return false
