@@ -13,7 +13,7 @@ function itemsFor(product,paymentsEnabled,owned,selected){
 }
 function orderSummary(product,items){
  return {
-  rows:items.map((item,index)=>`<li><span>${esc(index?item.name:product.landing?.commercial_title||product.name)}</span><strong>${cash(item.price_cents)}</strong></li>`).join(''),
+  rows:items.map((item,index)=>`<li><span class="purchase-summary-item">${index?'':purchaseCover(item)}<span>${esc(index?item.name:product.landing?.commercial_title||product.name)}</span></span><strong>${cash(item.price_cents)}</strong></li>`).join(''),
   total:cash(items.reduce((sum,item)=>sum+item.price_cents,0))
  };
 }
@@ -34,9 +34,11 @@ export function purchaseMarkup(product,{
     ${account?`
       <p class="purchase-account">${esc(account.email)}</p>
       <p class="sub">Os materiais ficam na biblioteca desta conta.</p>` : guest?`
-      ${field('E-mail para receber o acesso','email','email',authEmail,'form="purchase-pay" required autocomplete="email" maxlength="254"')}
-      <p class="sub">Após a confirmação do pagamento, você recebe o link para acessar os materiais.</p>
-      <button type="button" data-act="purchase-auth" class="purchase-text-button">Já tenho conta</button>`:`
+      ${field('E-mail para receber o acesso','email','email',authEmail,'form="purchase-pay" required autocomplete="email" maxlength="254" aria-describedby="purchase-email-note"')}
+      <p id="purchase-email-note" class="purchase-email-note">Após a confirmação do pagamento, enviamos o <strong>link de acesso</strong> para este e-mail.</p>
+      <div class="purchase-guest-actions">
+        <button type="button" data-act="purchase-auth" class="btn outline small purchase-guest-login">Já tenho conta <span aria-hidden="true">→</span></button>
+      </div>`:`
       <p class="sub">Use seu e-mail para acessar os materiais após o pagamento.</p>
       ${confirmation?`<p class="notice" role="status">${esc(confirmation)}</p>`:''}
       <form method="post" data-form="purchase-account" class="purchase-account-form">

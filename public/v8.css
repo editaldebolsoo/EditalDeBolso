@@ -60,6 +60,19 @@
 .purchase-page .error-message:empty { display: none; }
 .purchase-account-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; }
 .purchase-text-button { color: #244968; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.purchase-email-note {
+  margin: 12px 0 0;
+  padding: 11px 13px;
+  border-radius: 7px;
+  background: #f1f5f8;
+  color: #3f5265;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.purchase-email-note strong { color: var(--navy); }
+.purchase-guest-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.purchase-guest-login.btn { min-height: 44px; gap: 9px; color: #244968; border-color: #becbd7; }
+.purchase-guest-login.btn:hover { background: #f1f5f8; }
 .purchase-addons { background: #f7fafe; }
 .purchase-addons legend, .purchase-admin-options legend { padding: 0 5px; font-size: 20px; font-weight: 800; }
 .purchase-addon {
@@ -83,6 +96,8 @@
 .purchase-summary { position: sticky; top: 100px; background: #fff9ee; border-color: #e5d9c6; }
 .purchase-summary ul { display: grid; gap: 12px; margin: 17px 0; padding: 0; list-style: none; }
 .purchase-summary li, .purchase-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.purchase-summary li { align-items: center; }
+.purchase-summary-item { display: flex; align-items: center; gap: 10px; }
 .purchase-summary li span { min-width: 0; overflow-wrap: anywhere; }
 .purchase-summary li strong, .purchase-total strong { white-space: nowrap; }
 .purchase-total { padding-top: 13px; border-top: 1px solid #e5d9c6; font-weight: 800; }
