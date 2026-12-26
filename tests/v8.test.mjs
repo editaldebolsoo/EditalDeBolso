@@ -18,8 +18,26 @@ test('V8 data de relatório inclui dia final no fuso brasileiro e limita interva
 test('V8 consentimento versionado e independente',()=>{assert.equal(validConsent(consent,'analytics',now),true);assert.equal(validConsent({...consent,version:'old'},'analytics',now),false);assert.equal(validConsent({...consent,analytics:false},'analytics',now),false);assert.equal(validConsent({...consent,analytics:false},'marketing',now),true)});
 test('V8 campos comerciais e questão demonstrativa são validados',()=>{const l=normalizeLanding({page_count:12,syllabus:'A\nB',demo:{question:'Q',options:['A','B'],correct:1,explanation:'Comentário'}});assert.deepEqual(l.syllabus,['A','B']);assert.equal(l.demo.correct,1);assert.throws(()=>normalizeLanding({page_count:-1}));assert.throws(()=>normalizeLanding({demo:{question:'Q',options:['A'],correct:1}}))});
 test('V8 valida assinatura dos arquivos de amostra',()=>{assert.equal(magicMatches('application/pdf',Buffer.from('%PDF-1.7')),true);assert.equal(magicMatches('image/jpeg',Buffer.from([255,216,255,0])),true);assert.equal(magicMatches('image/png',Buffer.from('fake')),false);assert.equal(magicMatches('application/pdf',Buffer.from('<html>')),false)});
-test('V8 landing escapa dados e prévia não tem compra',()=>{const p={id:a,name:'<script>alert(1)</script>',org:'IBGE',description:'<img onerror=alert(1)>',price_cents:1990,landing:{demo:{question:'Questão',options:['A','B'],correct:0,explanation:'Comentário'}},assets:[{id:b,kind:'cover',name:'Capa',mime:'image/png'}]};const html=landingMarkup(p,{},true);assert.ok(!html.includes('<script>'));assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('data-act="buy"'));assert.ok(html.includes('&amp;draft=1'));assert.ok(landingMarkup(p,{paymentsEnabled:true}).includes('data-act="buy"'))});
+test('V8 landing escapa dados e prévia não tem compra',()=>{const p={id:a,name:'<script>alert(1)</script>',org:'IBGE',description:'<img onerror=alert(1)>',price_cents:1990,landing:{demo:{question:'Questão',options:['A','B'],correct:0,explanation:'Comentário'}},assets:[{id:b,kind:'cover',name:'Capa',mime:'image/png'}]};const html=landingMarkup(p,{},true);assert.ok(!html.includes('<script>'));assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('data-act="buy"'));assert.ok(html.includes('&amp;draft=1'));assert.ok(landingMarkup(p,{paymentsEnabled:true}).includes('?view=checkout'));assert.ok(!html.includes('?view=checkout'))});
 const req=(route,body,headers={})=>({route,method:body===undefined?'GET':'POST',url:new URL('https://edital.example.com/api/'+route),body:body||{},req:{headers}});
+test('landing entrega os detalhes no HTML inicial e preserva a campanha no link de compra',async()=>{
+ const product={id:a,name:'Simulado',org:'IBGE',description:'Descrição completa do material.',price_cents:1990,
+  includes_text:'Gabarito comentado',landing:{commercial_title:'Simulado $& </template>',benefits:['Questões comentadas']},
+  materials:[{id:b}],edb_preview_assets:[]};
+ const calls=[];
+ const v8=createV8({env:{},db:async route=>{calls.push(route);return [product]},appUrl:()=>new URL('https://edital.example.com'),payReady:()=>true});
+ const request=req('landing-page');
+ request.url.search=new URLSearchParams({slug:'simulado-'+a,utm_source:'instagram'});
+ const {html,status}=await v8.route(request);
+ assert.equal(status,200);
+ assert.equal(calls.length,1);
+ assert.match(html,/<h1>Simulado \$&amp; &lt;\/template&gt;<\/h1>/);
+ assert.match(html,/<li>Gabarito comentado<\/li>/);
+ assert.match(html,/utm_source=instagram&amp;view=checkout/);
+ assert.match(html,/<template id="material-data">/);
+ assert.doesNotMatch(html,/Carregando detalhes do material/);
+});
+
 function moduleFixture({enabled=false}={}){const calls=[];const cfg={APP_URL:'https://edital.example.com',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'secret',SUPABASE_PUBLISHABLE_KEY:'public',EDB_ANALYTICS_ENABLED:enabled?'true':'false'};const db=async(route,method,body)=>{calls.push({route,method,body});if(route.startsWith('edb_marketing_consent'))return [consent];return []};const v8=createV8({env:cfg,db,rpc:async(name,args)=>{calls.push({name,args});return true},appUrl:()=>new URL(cfg.APP_URL),current:async()=>{throw Object.assign(Error('Entre na sua conta.'),{status:401})}});return {v8,calls}}
 test('V8 bloqueia compra forjada pelo navegador',async()=>{const {v8,calls}=moduleFixture({enabled:true});await assert.rejects(()=>v8.route(req('marketing/analytics/event',{event:'Purchase',product:a,session:b})),{status:400});assert.equal(calls.length,0)});
 test('V8 flag desativada e ausência de consentimento não persistem eventos',async()=>{for(const enabled of [true,false]){const {v8,calls}=moduleFixture({enabled});const r=await v8.route(req('marketing/analytics/event',{event:'ViewContent',product:a,session:b}));assert.equal(r.data.recorded,false);assert.equal(calls.length,0)}});
