@@ -5,7 +5,7 @@ const mpLink='https://www.mercadopago.com.br/checkout/v1/redirect?order_id='+mpO
 const token='e30.'+Buffer.from(JSON.stringify({sub:user,session_id:key,exp:Math.floor(Date.now()/1000)+3600,aal:'aal1'})).toString('base64url')+'.test';
 const env={EDB_ADMIN_MFA_REQUIRED:'false',APP_URL:'https://edital.example.com',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'secret-service',SUPABASE_PUBLISHABLE_KEY:'public-key',MP_ACCESS_TOKEN:'mp-token',MP_WEBHOOK_SECRET:'webhook-secret',MP_COLLECTOR_ID:'123',PAYMENTS_ENABLED:'true',MP_MODE:'test'};
 const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
-function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')){
+function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false,catalogProducts=[]}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null,products:structuredClone(catalogProducts)};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')){
  if(offer)state.order.total_cents=b.p_products.includes(offer.id)?1990+offer.price_cents:1990;
  return response(order)
 }if(p==='/rest/v1/orders'&&method==='PATCH'){Object.assign(state.order,b);return response(null,204)}if(p==='/rest/v1/orders')return response([state.order]);if(p==='/rest/v1/order_items'){
@@ -19,7 +19,13 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
  if(p==='/v1/orders/'+mpOrder){
   return response({id:mpOrder,type:'online',processing_mode:'manual',external_reference:order,user_id:'123',currency:'BRL',total_amount:amount,total_paid_amount:amount,status:payStatus,status_detail:payStatus==='processed'?'accredited':payStatus,last_updated_date:'2026-12-23T10:00:00Z'});
  }
- if(p.endsWith('/rpc/record_payment')){state.order.payment_status=b.p_status;state.access=b.p_status==='approved';return response(b.p_status)}if(p==='/rest/v1/webhook_log'){state.audit.push(b);return response(null,201)}if(p==='/rest/v1/materials')return response([{id:material,product_id:product,name:'Resumo.pdf',storage_path:product+'/file.pdf'}]);if(p.startsWith('/storage/v1/object/sign/'))return response({signedURL:'/object/sign/materials/test.pdf?token=short'});if(p.endsWith('/rpc/set_order_access')){state.order.access_override=b.p_override;state.audit.push(b);return response(null)}if(p.endsWith('/rpc/set_direct_grant')){state.audit.push(b);return response(null)}if(p==='/rest/v1/products'){
+ if(p.endsWith('/rpc/record_payment')){state.order.payment_status=b.p_status;state.access=b.p_status==='approved';return response(b.p_status)}if(p==='/rest/v1/audit_log'){state.audit.push(...(Array.isArray(b)?b:[b]));return response(null,201)}if(p==='/rest/v1/webhook_log'){state.audit.push(b);return response(null,201)}if(p==='/rest/v1/materials')return response(u.searchParams.has('product_id')&&u.searchParams.get('product_id')!=='eq.'+product?[]:[{id:material,product_id:product,name:'Resumo.pdf',storage_path:product+'/file.pdf'}]);if(p.startsWith('/storage/v1/object/sign/'))return response({signedURL:'/object/sign/materials/test.pdf?token=short'});if(p.endsWith('/rpc/set_order_access')){state.order.access_override=b.p_override;state.audit.push(b);return response(null)}if(p.endsWith('/rpc/set_direct_grant')){state.audit.push(b);return response(null)}if(p==='/rest/v1/products'){
+ if(u.searchParams.get('id')?.startsWith('in.(')&&u.searchParams.get('select')?.startsWith('id,active')){
+  const selected=u.searchParams.get('id').slice(4,-1).split(',');
+  const results=state.products.filter(row=>selected.includes(row.id)&&!row.archived_at&&!row.deleted_at&&(!u.searchParams.has('active')||u.searchParams.get('active')==='eq.'+row.active));
+  if(method==='PATCH')return response(results.map(row=>({id:row.id,active:(row.active=b.active)})));
+  return response(results);
+ }
  if(!offer)return response([]);
  if(u.searchParams.get('id')==='eq.'+product)return response([{id:product,name:'Resumo',price_cents:1990,landing:{bump_product_ids:[offer.id]},materials:[{id:material}]}]);
  if(u.searchParams.get('id')==='in.('+offer.id+')')return response([offer]);
@@ -113,3 +119,31 @@ test('V9.1 settings save with admin authorization and reach public health',async
 
 test('V9.3 dashboard uses one snapshot and no profile write',async()=>{const f=fixture({isAdmin:true});const r=await f.backend.dispatch(req('admin/dashboard'));assert.deepEqual(r.data.products,[]);assert.equal(f.calls.filter(x=>x.url.pathname.endsWith('/rpc/edb_admin_snapshot')).length,1);assert.equal(f.calls.filter(x=>x.url.pathname.endsWith('/customers')).length,0)});
 test('V9.3 archive and trash require admin and exact confirmation',async()=>{const f=fixture({isAdmin:true});await assert.rejects(()=>f.backend.dispatch(req('admin/catalog-action',{product,action:'trash',confirmation:'CONFIRMAR'})),{status:400});await assert.rejects(()=>fixture().backend.dispatch(req('admin/catalog-action',{product,action:'archive',confirmation:'CONFIRMAR'})),{status:403});const r=await f.backend.dispatch(req('admin/catalog-action',{product,action:'archive',confirmation:'CONFIRMAR'}));assert.equal(r.data.ok,true);const call=f.calls.find(x=>x.url.pathname.endsWith('/rpc/edb_catalog_action'));assert.equal(call.body.p_actor,user);assert.equal(call.body.p_action,'archive');assert.equal(call.body.p_product,product);});
+
+
+test('publicação em massa atualiza só os rascunhos elegíveis com PDF',async()=>{
+ const f=fixture({isAdmin:true,catalogProducts:[
+  {id:product,active:false,materials:[{id:material}]},
+  {id:other,active:false,materials:[]},
+  {id:order,active:false,archived_at:'2026-12-26',materials:[{id:material}]}
+ ]});
+ const result=await f.backend.dispatch(req('admin/product-visibility',{products:[product,other,order],active:true}));
+ assert.deepEqual(result.data,{products:[{id:product,active:true}],skipped:[other,order]});
+ assert.equal(f.calls.filter(call=>call.url.pathname==='/rest/v1/products'&&call.opts.method==='PATCH').length,1);
+ assert.ok(!f.calls.some(call=>call.url.pathname==='/rest/v1/customers'));
+ const retry=await f.backend.dispatch(req('admin/product-visibility',{products:[product],active:true}));
+ assert.deepEqual(retry.data,{products:[{id:product,active:true}],skipped:[]});
+ assert.equal(f.calls.filter(call=>call.url.pathname==='/rest/v1/products'&&call.opts.method==='PATCH').length,1);
+});
+test('prévia privada exige administrador e anexo do material selecionado',async()=>{
+ const route='admin/material-preview?product='+product+'&material='+material;
+ const regular=fixture();
+ await assert.rejects(()=>regular.backend.dispatch(req(route)),{status:403});
+ const f=fixture({isAdmin:true});
+ await assert.rejects(()=>f.backend.dispatch(req('admin/material-preview?product='+other+'&material='+material)),{status:404});
+ assert.ok(!f.calls.some(call=>call.url.pathname.startsWith('/storage/v1/object/sign/')));
+ const preview=await f.backend.dispatch(req(route));
+ assert.equal(preview.data.name,'Resumo.pdf');
+ assert.match(preview.data.url,/^https:\/\/project\.supabase\.co\/storage\/v1\/object\/sign\/materials\//);
+ assert.equal(f.calls.find(call=>call.url.pathname.startsWith('/storage/v1/object/sign/')).body.expiresIn,120);
+});

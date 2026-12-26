@@ -39,13 +39,18 @@ export function adminMFA(status, enrollment){
 }
 
 export function productState(p){return p.deleted_at?'Lixeira':p.archived_at?'Arquivado':p.active?'Publicado':'Rascunho'}
-export function productCards(ps,selected='active',search=''){
+export function productCards(ps,selected='active',search='',publication={}){
  const states=[['active','Materiais ativos'],['Publicado','Publicados'],['Rascunho','Rascunhos'],['Arquivado','Arquivados'],['Lixeira','Lixeira']];
  const matches=(p,k)=>k==='active'?['Publicado','Rascunho'].includes(productState(p)):productState(p)===k;
- return '<section class="v93-catalog"><div class="v93-toolbar"><div><h3>Catálogo de materiais</h3><p class="sub">Organize, publique e gerencie seus arquivos.</p></div>'+btn('+ Novo material','new-material','','primary')+'</div><div class="v93-tabs" role="group" aria-label="Filtrar situação">'+states.map(([k,t])=>'<button type="button" data-v93-state="'+esc(k)+'" aria-pressed="'+(selected===k)+'" class="'+(selected===k?'selected':'')+'">'+esc(t)+' <span>'+ps.filter(p=>matches(p,k)).length+'</span></button>').join('')+'</div><div class="v9-filter"><label>Buscar material<input id="v9-product-search" type="search" value="'+esc(search)+'" placeholder="Título, concurso ou cargo"></label></div><p id="v93-empty" class="sub" hidden>Nenhum material nesta seleção.</p><div class="v9-products">'+ps.map(p=>{
+ return '<section class="v93-catalog"><div class="v93-toolbar"><div><h3>Catálogo de materiais</h3><p class="sub">Organize, publique e gerencie seus arquivos.</p></div>'+btn('+ Novo material','new-material','','primary')+'</div><div class="v93-tabs" role="group" aria-label="Filtrar situação">'+states.map(([k,t])=>'<button type="button" data-v93-state="'+esc(k)+'" aria-pressed="'+(selected===k)+'" class="'+(selected===k?'selected':'')+'">'+esc(t)+' <span>'+ps.filter(p=>matches(p,k)).length+'</span></button>').join('')+'</div><div class="row v93-publish-bulk"><button type="button" id="v93-publish-selected" class="btn primary small" data-act="v9-publish-selected" disabled>Publicar selecionados</button></div><div class="v9-filter"><label>Buscar material<input id="v9-product-search" type="search" value="'+esc(search)+'" placeholder="Título, concurso ou cargo"></label></div><p id="v93-empty" class="sub" hidden>Nenhum material nesta seleção.</p><div class="v9-products">'+ps.map(p=>{
  const files=(p.materials||[]).filter(m=>!m.retired_at),status=productState(p),hay=[p.name,p.org,p.exam_role,p.exam_board,status,stage(p.exam_stage)].join(' ').toLowerCase();
  const menu=(text,action,style='outline')=>btn(text,action,p.id,style);
- return '<article class="v9-product v93-product" data-v9-search="'+esc(hay)+'" data-v9-state="'+esc(status)+'" '+(!matches(p,selected)||!hay.includes(search.toLowerCase())?'hidden':'')+'><div class="v93-product-main"><div class="v93-file-icon" aria-hidden="true">PDF</div><div class="v93-product-description"><small class="sub">'+esc(p.org)+' · '+stage(p.exam_stage)+'</small><h3>'+esc(p.name)+'</h3><p class="sub">'+esc([p.exam_role,p.exam_board].filter(Boolean).join(' · '))+'</p><div class="v93-meta">'+files.length+' PDF(s) · '+((p.edb_preview_assets||[]).some(a=>a.kind==='cover')?'Com capa':'Sem capa')+' · '+((p.edb_preview_assets||[]).some(a=>a.kind==='sample')?'Com amostra':'Sem amostra')+'</div></div><div class="v93-product-price"><span class="v93-state" data-status="'+esc(status)+'">'+status+'</span><strong>'+cash(p.price_cents)+'</strong></div></div><div class="v93-actions">'+(p.deleted_at?menu('Recuperar da lixeira','v93-untrash','primary'):p.archived_at?menu('Restaurar rascunho','v9-archive','primary')+menu('Excluir','v93-trash','danger-outline'):menu('Editar','edit','primary')+(p.active?menu('Retirar da vitrine','publish-product'):files.length?menu('Publicar','publish-product'):menu('Anexar PDF','upload'))+menu('Arquivar','v9-archive'))+'<details class="v93-more"><summary>Mais ações</summary><div class="v93-menu">'+(p.deleted_at?'':menu('Apresentação','v8-landing')+menu('Arquivos','v9-files')+menu('Capa e amostras','v8-assets')+menu('Marketing','v8-campaign')+menu('Prévia','v8-preview')+menu('Duplicar','v9-duplicate')+(p.active?menu('Copiar link','share-product'):''))+menu('Histórico','v9-history')+'</div></details></div></article>'
+ const working=publication.pending?.has(p.id);
+ const selectForPublish=status==='Rascunho'&&files.length&&!working
+  ?'<label class="v93-publish-toggle"><input type="checkbox" data-v9-publish-select value="'+esc(p.id)+'" aria-label="Selecionar '+esc(p.name)+' para publicar" '+(publication.selected?.has(p.id)?'checked':'')+'> Selecionar</label>':'';
+ const publishAction=working?'<span class="sub" role="status">'+(p.active?'Retirando da vitrine…':'Publicando…')+'</span>'
+  :p.active?menu('Retirar da vitrine','publish-product'):files.length?menu('Publicar','publish-product'):menu('Anexar PDF','upload');
+ return '<article class="v9-product v93-product" data-v9-search="'+esc(hay)+'" data-v9-state="'+esc(status)+'" '+(!matches(p,selected)||!hay.includes(search.toLowerCase())?'hidden':'')+'><div class="v93-product-main"><div class="v93-file-icon" aria-hidden="true">PDF</div><div class="v93-product-description"><small class="sub">'+esc(p.org)+' · '+stage(p.exam_stage)+'</small><h3>'+esc(p.name)+'</h3><p class="sub">'+esc([p.exam_role,p.exam_board].filter(Boolean).join(' · '))+'</p><div class="v93-meta">'+files.length+' PDF(s) · '+((p.edb_preview_assets||[]).some(a=>a.kind==='cover')?'Com capa':'Sem capa')+' · '+((p.edb_preview_assets||[]).some(a=>a.kind==='sample')?'Com amostra':'Sem amostra')+'</div></div><div class="v93-product-price"><span class="v93-state" data-status="'+esc(status)+'">'+status+'</span><strong>'+cash(p.price_cents)+'</strong></div></div><div class="v93-actions">'+selectForPublish+(p.deleted_at?menu('Recuperar da lixeira','v93-untrash','primary'):p.archived_at?menu('Restaurar rascunho','v9-archive','primary')+menu('Excluir','v93-trash','danger-outline'):menu('Editar','edit','primary')+publishAction+menu('Arquivar','v9-archive'))+'<details class="v93-more"><summary>Mais ações</summary><div class="v93-menu">'+(p.deleted_at?'':menu('Apresentação','v8-landing')+menu('Arquivos','v9-files')+menu('Capa e amostras','v8-assets')+menu('Marketing','v8-campaign')+menu('Prévia','v8-preview')+menu('Duplicar','v9-duplicate')+(p.active?menu('Copiar link','share-product'):''))+menu('Histórico','v9-history')+'</div></details></div></article>'
  }).join('')+'</div></section>'}
 export function overview(d,cfg){
  const live=d.orders.filter(o=>o.payment_mode==='live'),paid=live.filter(o=>o.payment_status==='approved'),pending=live.filter(o=>o.payment_status==='pending').length,drafts=d.products.filter(p=>!p.active&&!p.archived_at).length;
@@ -59,6 +64,48 @@ if(['finance','security','settings'].includes(tab))return '<div id="v9-extra" ar
 return ''}
 export function createAdmin({request,modal,close,toast,getAdmin,reloadAdmin,refreshCatalog,go,upload}){
  let selected='active',search='';
+ const publication={selected:new Set(),pending:new Set()};
+ function refreshPublication(){
+  const section=document.querySelector('.v93-catalog');
+  const panel=getAdmin();
+  if(!section||!panel)return;
+  section.outerHTML=productCards(panel.products,selected,search,publication);
+  filter();
+ }
+ function publishControls(){
+  const button=document.getElementById('v93-publish-selected');
+  if(!button)return;
+  const count=publication.selected.size;
+  button.disabled=count===0;
+  button.textContent=count?'Publicar selecionados ('+count+')':'Publicar selecionados';
+ }
+ function selectPublication(input){
+  if(input.checked)publication.selected.add(input.value);
+  else publication.selected.delete(input.value);
+  publishControls();
+ }
+ async function changePublication(ids,active){
+  for(const id of ids){
+   publication.pending.add(id);
+   publication.selected.delete(id);
+  }
+  refreshPublication();
+  try{
+   const result=await request('admin/product-visibility',{products:ids,active});
+   const state=new Map(result.products.map(item=>[item.id,item.active]));
+   for(const item of getAdmin()?.products||[])if(state.has(item.id))item.active=state.get(item.id);
+   if(result.products.length){
+    void refreshCatalog().catch(()=>{});
+    const done=active?result.products.length+' material(is) publicado(s).':'Material retirado da vitrine.';
+    toast(result.skipped.length?done+' '+result.skipped.length+' indisponível(is).':done);
+   }else toast('Nenhum material pôde ser atualizado. Confira a situação e os arquivos na ficha do material.');
+  }catch(e){
+   toast(e.message);
+  }finally{
+   for(const id of ids)publication.pending.delete(id);
+   refreshPublication();
+  }
+ }
  const product=id=>{const p=getAdmin()?.products.find(x=>x.id===id);if(!p)throw Error('Material não encontrado.');return p};
  async function load(tab){
  const root=document.getElementById('v9-extra');
@@ -85,9 +132,30 @@ export function createAdmin({request,modal,close,toast,getAdmin,reloadAdmin,refr
  if(tab==='finance'){try{const expenses=await request('admin/expenses');root.innerHTML=panel('Despesas registradas',btn('Nova despesa','v9-expense','','primary')+'<p class="sub">Últimos 50 lançamentos. Não representam o lucro total do negócio.</p>'+table(['Data','Categoria','Material','Valor','Ação'],expenses.map(x=>[esc(x.occurred_on),esc(x.category),esc(x.products?.name||'Geral'),cash(x.amount_cents),x.voided_at?'Estornada':btn('Anular','v9-void',x.id)])))}catch(e){if(root.isConnected)root.innerHTML=fail(e)}}
  }
  async function act(a,id){
+ if(a==='publish-product'){
+  const item=product(id);
+  if(publication.pending.has(id))return true;
+  const active=!item.active;
+  if(confirm(active?'Publicar este material na vitrine?':'Retirar este material da vitrine?'))void changePublication([id],active);
+  return true;
+ }
+ if(a==='v9-publish-selected'){
+  const ids=[...publication.selected].filter(item=>!publication.pending.has(item));
+  if(ids.length&&confirm('Publicar '+ids.length+' material(is) na vitrine?'))void changePublication(ids,true);
+  return true;
+ }
+ if(a==='v9-preview-pdf'){
+  const [productId,materialId]=id.split('|');
+  const data=await request('admin/material-preview?product='+encodeURIComponent(productId)+'&material='+encodeURIComponent(materialId));
+  const url=new URL(data.url);
+  if(url.protocol!=='https:'||url.username||url.password||!url.hostname.endsWith('.supabase.co')||!url.pathname.startsWith('/storage/v1/object/sign/materials/'))throw Error('URL de prévia inválida.');
+  const title=esc(data.name),href=esc(url.href);
+  modal('<h2>Prévia do PDF</h2><p class="sub">'+title+'</p><div class="v93-pdf-preview"><iframe class="v93-pdf-frame" src="'+href+'" title="'+title+'" referrerpolicy="no-referrer"></iframe><p><a href="'+href+'" target="_blank" rel="noopener noreferrer">Abrir PDF em outra aba</a></p></div>');
+  return true;
+ }
  if(a==='v91-reload'){await load(id);return true}
  if(a==='v91-gateway'){modal('<h2>Mercado Pago</h2><p>Configure as credenciais privadas, webhook assinado e identificação comercial no ambiente Vercel. Homologue PIX/cartão em teste antes de ativar vendas reais.</p><p class="notice">O painel não lê nem exibe tokens.</p><a class="btn outline" href="https://vercel.com/adsondiass-projects/edital-de-bolso/settings/environment-variables" target="_blank" rel="noopener noreferrer">Abrir configuração segura</a>');return true}
- if(a==='v9-files'){const p=product(id);modal('<h2>Arquivos privados</h2><p class="sub">A substituição preserva versões anteriores e o acesso ao produto.</p>'+btn('Anexar PDF','upload',id,'primary')+table(['Arquivo','Versão','Estado','Ação'],p.materials.map(m=>[esc(m.name),esc(m.version_no),m.retired_at?'Anterior':'Ativo',m.retired_at?'—':btn('Substituir','v9-replace',id+'|'+m.id)])));return true}
+ if(a==='v9-files'){const p=product(id);modal('<h2>Arquivos privados</h2><p class="sub">A substituição preserva versões anteriores e o acesso ao produto.</p>'+btn('Anexar PDF','upload',id,'primary')+table(['Arquivo','Versão','Estado','Ação'],p.materials.map(m=>[esc(m.name),esc(m.version_no),m.retired_at?'Anterior':'Ativo',btn('Visualizar PDF','v9-preview-pdf',id+'|'+m.id)+(m.retired_at?'':' '+btn('Substituir','v9-replace',id+'|'+m.id))])));return true}
  if(a==='v9-replace'){const [p,m]=id.split('|');upload(p,m);return true}
  if(['v9-duplicate','v9-archive','v93-trash','v93-untrash'].includes(a)){
   const p=product(id),action=a==='v9-duplicate'?'duplicate':a==='v93-trash'?'trash':a==='v93-untrash'?'untrash':p.archived_at?'restore':'archive';
@@ -100,9 +168,12 @@ export function createAdmin({request,modal,close,toast,getAdmin,reloadAdmin,refr
  if(a==='v9-expense'){modal('<h2>Registrar despesa</h2><form data-form="v9-expense"><div class="form-grid"><label class="field">Data<input name="date" type="date" required></label><label class="field">Categoria<select name="category"><option value="ads">Anúncios</option><option value="gateway">Gateway</option><option value="editorial">Editorial</option><option value="tax">Tributos</option><option value="other">Outros</option></select></label><label class="field">Material<select name="product"><option value="">Geral</option>'+getAdmin().products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label><label class="field">Valor em R$<input name="amount" type="number" min="0.01" max="1000000" step=".01" required></label><label class="field wide">Observação<input name="note" maxlength="300"></label><button type="submit" class="btn primary wide">Salvar</button></div><p class="error-message" role="alert"></p></form>');return true}
  return false}
  async function submit(kind,d,id){if(kind==='v93-catalog-action'){const a=d.action;if(a==='duplicate'){await request('admin/duplicate-product',{product:id,confirmation:d.confirmation});selected='Rascunho'}else{const r=await request('admin/catalog-action',{product:id,action:a,confirmation:d.confirmation});if(!r.ok)throw Error(r.error||'Falha na operação.');selected=({archive:'Arquivado',restore:'Rascunho',trash:'Lixeira',untrash:'Arquivado'})[a]||'active'}search='';close();const results=await Promise.allSettled([reloadAdmin(),refreshCatalog()]);try{if(results.some(r=>r.status==='rejected'))throw Error('Atualização pendente')}catch{toast('Alteração salva. Atualize a vitrine para conferir.');return true}toast(({archive:'Material arquivado.',restore:'Material restaurado como rascunho.',trash:'Material movido para a lixeira.',untrash:'Material recuperado.',duplicate:'Rascunho duplicado.'})[a]);return true}if(kind==='v91-store-settings'){await request('admin/store-settings',d);await load('settings');toast('Configurações salvas.');return true}if(kind!=='v9-expense')return false;await request('admin/expense',{date:d.date,category:d.category,product:d.product||null,amount_cents:Math.round(Number(d.amount)*100),note:d.note});close();await load('finance');toast('Despesa registrada.');return true}
- function filter(state){if(state)selected=state;search=(document.getElementById('v9-product-search')?.value||'').toLowerCase();let visible=0;for(const el of document.querySelectorAll('[data-v9-search]')){el.hidden=!el.dataset.v9Search.includes(search)||(selected==='active'?!['Publicado','Rascunho'].includes(el.dataset.v9State):el.dataset.v9State!==selected);if(!el.hidden)visible++}for(const b of document.querySelectorAll('[data-v93-state]')){b.classList.toggle('selected',b.dataset.v93State===selected);b.setAttribute('aria-pressed',String(b.dataset.v93State===selected))}const empty=document.getElementById('v93-empty');if(empty)empty.hidden=visible>0}
+ function filter(state){if(state)selected=state;search=(document.getElementById('v9-product-search')?.value||'').toLowerCase();let visible=0;for(const el of document.querySelectorAll('[data-v9-search]')){el.hidden=!el.dataset.v9Search.includes(search)||(selected==='active'?!['Publicado','Rascunho'].includes(el.dataset.v9State):el.dataset.v9State!==selected);if(!el.hidden)visible++;else{
+ const checkbox=el.querySelector('[data-v9-publish-select]');
+ if(checkbox){checkbox.checked=false;publication.selected.delete(checkbox.value)}
+ }}for(const b of document.querySelectorAll('[data-v93-state]')){b.classList.toggle('selected',b.dataset.v93State===selected);b.setAttribute('aria-pressed',String(b.dataset.v93State===selected))}const empty=document.getElementById('v93-empty');if(empty)empty.hidden=visible>0;publishControls()}
 
- return {load,act,submit,filter,cards:ps=>productCards(ps,selected,search)}
+ return {load,act,submit,filter,selectPublication,cards:ps=>productCards(ps,selected,search,publication)}
 }
 
 export function chart(days){const vals=days.map(x=>Math.max(0,Number(x.approved_cents)||0)),max=Math.max(100,...vals);return '<div class="v91-chart-value"><strong>'+cash(vals.reduce((a,b)=>a+b,0))+'</strong><small>'+vals.reduce((a,b)=>a+(b>0?1:0),0)+' dia(s) com receita</small></div><div class="v91-bars" role="img" aria-label="Receita por dia: '+esc(days.map(x=>x.day+': '+cash(x.approved_cents)).join('; '))+'">'+days.map((x,i)=>'<div class="v91-barcol"><div class="v91-bartrack"><span style="height:'+Math.max(2,vals[i]/max*100)+'%" title="'+esc(cash(vals[i]))+'"></span></div><small>'+esc(String(x.day).slice(8,10)+'/'+String(x.day).slice(5,7))+'</small></div>').join('')+'</div><p class="sub">'+(vals.some(Boolean)?'Dados reais por data de aprovação.':'Nenhuma receita live aprovada no período.')+'</p>'}

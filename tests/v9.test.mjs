@@ -46,3 +46,28 @@ test('V9.1 chart uses zero values and no fictional sales',()=>{const html=chart(
 test('V9.1 validates commercial fields and rejects credential-bearing URLs',()=>{assert.throws(()=>validateSeller({email:'bad'}),{status:400});assert.throws(()=>validateSeller({policy:'https://user:pass@example.com'}),{status:400});assert.equal(validateSeller({name:'  Edital  '}).name,'Edital')});
 test('V9.1 settings form invokes persistence and reports success',async()=>{const calls=[],notices=[];globalThis.document={getElementById:()=>null};try{const ui=createAdmin({request:async(r,b)=>{calls.push({r,b});return {ok:true}},toast:x=>notices.push(x)});assert.equal(await ui.submit('v91-store-settings',{name:'Edital'}),true);assert.equal(calls[0].r,'admin/store-settings');assert.equal(notices[0],'Configurações salvas.')}finally{delete globalThis.document}});
 test('V9.1 revoke other sessions calls backend and distinguishes zero revoked',async()=>{const calls=[],notices=[];globalThis.document={getElementById:()=>null};globalThis.confirm=()=>true;try{const ui=createAdmin({request:async(r,b)=>{calls.push({r,b});return {revoked:0}},toast:x=>notices.push(x)});assert.equal(await ui.act('v9-revoke-all',''),true);assert.deepEqual(calls[0],{r:'security/revoke',b:{all:true}});assert.match(notices[0],/Nenhuma outra sessão/)}finally{delete globalThis.document;delete globalThis.confirm}});
+test('publicação em massa deixa a navegação livre durante o pedido', {timeout:1500}, async()=>{
+ const selection={id:session,active:false,materials:[{id:user}]};
+ const calls=[];
+ let finish,notify;
+ const response=new Promise(resolve=>{finish=resolve});
+ const notice=new Promise(resolve=>{notify=resolve});
+ globalThis.document={querySelector:()=>null,getElementById:()=>null};
+ globalThis.confirm=()=>true;
+ try{
+  const ui=createAdmin({
+   request:(route,body)=>{calls.push({route,body});return response},
+   toast:notify,getAdmin:()=>({products:[selection]}),refreshCatalog:async()=>{}
+  });
+  ui.selectPublication({value:session,checked:true});
+  assert.equal(await ui.act('v9-publish-selected',''),true);
+  assert.equal(selection.active,false);
+  assert.deepEqual(calls,[{route:'admin/product-visibility',body:{products:[session],active:true}}]);
+  finish({products:[{id:session,active:true}],skipped:[]});
+  await notice;
+  assert.equal(selection.active,true);
+ }finally{
+  delete globalThis.document;
+  delete globalThis.confirm;
+ }
+});
