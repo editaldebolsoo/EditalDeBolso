@@ -1,35 +1,28 @@
-export function createPurchase({root,request,view,getConfig,getAccount,login,redirect,track,context,esc,cash,field}){
- let product=null,backUrl='/',selected=new Set(),owned=new Set(),authMode='signup',authEmail='',confirmation='';
- const storageKey='edb_purchase';
+const esc=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const cash=cents=>currency.format(cents/100);
+const field=(label,name,type,value,attributes)=>`<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attributes}></label>`;
+const availableAddons=(product,owned)=>product.bumps.filter(item=>!owned.has(item.id));
+function itemsFor(product,paymentsEnabled,owned,selected){
+ const addons=paymentsEnabled&&!owned.has(product.id)?availableAddons(product,owned).filter(item=>selected.has(item.id)):[];
+ return [product,...addons];
+}
+function orderSummary(product,items){
+ return {
+  rows:items.map((item,index)=>`<li><span>${esc(index?item.name:product.landing?.commercial_title||product.name)}</span><strong>${cash(item.price_cents)}</strong></li>`).join(''),
+  total:cash(items.reduce((sum,item)=>sum+item.price_cents,0))
+ };
+}
 
- function readDraft(){
-  try{return JSON.parse(sessionStorage.getItem(storageKey))||{}}catch{return {}}
- }
-
- function saveDraft(draft){
-  try{sessionStorage.setItem(storageKey,JSON.stringify(draft))}catch{}
- }
-
- function availableBumps(){return product.bumps.filter(item=>!owned.has(item.id))}
-
- function chosen(){
-  const addons=getConfig().paymentsEnabled&&!owned.has(product.id)?availableBumps().filter(item=>selected.has(item.id)):[];
-  return [product,...addons];
- }
-
- function updateSummary(){
-  const items=chosen();
-  root.querySelector('[data-purchase-items]').innerHTML=items.map((item,index)=>`<li><span>${esc(index?item.name:product.landing?.commercial_title||product.name)}</span><strong>${cash(item.price_cents)}</strong></li>`).join('');
-  root.querySelector('[data-purchase-total]').textContent=cash(items.reduce((sum,item)=>sum+item.price_cents,0));
- }
-
- function render(){
-  const account=getAccount(),config=getConfig(),title=product.landing?.commercial_title||product.name;
-  const canPay=config.paymentsEnabled&&!owned.has(product.id);
-  const options=availableBumps();
+export function purchaseMarkup(product,{
+ backUrl='/',paymentsEnabled=false,account=null,owned=new Set(),selected=new Set(),authMode='signup',authEmail='',confirmation='',booting=false
+}={}){
+ const title=product.landing?.commercial_title||product.name;
+  const canPay=paymentsEnabled&&!owned.has(product.id);
+  const options=availableAddons(product,owned);
   const registering=authMode==='signup';
   const passwordAttrs=registering
-   ?'required autocomplete="new-password" minlength="10" maxlength="128"'
+   ?'required autocomplete="new-password" minlength="8" maxlength="128"'
    :'required autocomplete="current-password" maxlength="128"';
   const accountDetails=`<section class="purchase-card">
     <h2>Seus dados</h2>
@@ -38,7 +31,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
       <p class="sub">Os materiais ficam na biblioteca desta conta.</p>`:`
       <p class="sub">Use seu e-mail para acessar os materiais após o pagamento.</p>
       ${confirmation?`<p class="notice" role="status">${esc(confirmation)}</p>`:''}
-      <form data-form="purchase-account" class="purchase-account-form">
+      <form method="post" data-form="purchase-account" class="purchase-account-form">
         ${field('E-mail','email','email',authEmail,'required autocomplete="username" maxlength="254"')}
         ${field('Senha','password','password','',passwordAttrs)}
         <button class="btn dark" type="submit">${registering?'Criar conta':'Entrar'}</button>
@@ -49,13 +42,14 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
         ${registering?'':'<button type="button" data-act="auth" data-id="recover" class="purchase-text-button">Esqueci minha senha</button>'}
       </div>`}
   </section>`;
-  root.innerHTML=`
+  const summary=orderSummary(product,itemsFor(product,paymentsEnabled,owned,selected));
+  return `
     <a class="purchase-back" href="${esc(backUrl)}">← Voltar ao material</a>
     <h1>Finalizar compra</h1>
     <p class="purchase-lead">${esc(title)}</p>
-    ${config.paymentsEnabled?'':'<p class="notice">Pagamento indisponível no momento.</p>'}
+    ${paymentsEnabled?'':'<p class="notice">Pagamento indisponível no momento.</p>'}
     ${owned.has(product.id)?'<div class="notice">Este material já está na sua biblioteca. <button class="purchase-text-button" type="button" data-page="library">Abrir biblioteca</button></div>':''}
-    <div class="purchase-layout">
+    <div class="purchase-layout" ${booting?'inert aria-busy="true"':''}>
       <div class="purchase-details">
         ${canPay?accountDetails:''}
         ${canPay&&options.length?`<fieldset class="purchase-card purchase-addons"><legend>Complemente seus estudos</legend><p class="sub">Selecione os materiais que quer incluir na compra.</p>${options.map(item=>`
@@ -67,23 +61,49 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
       </div>
       <section class="purchase-card purchase-summary" aria-labelledby="purchase-summary-title">
         <h2 id="purchase-summary-title">Resumo do pedido</h2>
-        <ul data-purchase-items></ul>
-        <div class="purchase-total"><span>Total</span> <strong data-purchase-total aria-live="polite" aria-atomic="true"></strong></div>
+        <ul data-purchase-items>${summary.rows}</ul>
+        <div class="purchase-total"><span>Total</span> <strong data-purchase-total aria-live="polite" aria-atomic="true">${summary.total}</strong></div>
         ${canPay?`
-          <form data-form="purchase-pay">
+          <form method="post" data-form="purchase-pay">
             <button class="btn primary" type="submit" ${account?'':'disabled'}>Ir para o Mercado Pago</button>
             <p class="error-message" role="alert"></p>
           </form>
           <p class="sub">${account?'Escolha o meio de pagamento no Mercado Pago.':'Entre na sua conta para continuar ao pagamento.'}</p>`:''}
       </section>
     </div>`;
-  updateSummary();
+}
+
+export function createPurchase({root,request,view,getConfig,getAccount,login,redirect,track,context}){
+ let product=null,backUrl='/',selected=new Set(),owned=new Set(),authMode='signup',authEmail='',confirmation='';
+ const storageKey='edb_purchase';
+
+ function readDraft(){
+  try{return JSON.parse(sessionStorage.getItem(storageKey))||{}}catch{return {}}
+ }
+
+ function saveDraft(draft){
+  try{sessionStorage.setItem(storageKey,JSON.stringify(draft))}catch{}
+ }
+
+ function availableBumps(){return availableAddons(product,owned)}
+
+ function chosen(){return itemsFor(product,getConfig().paymentsEnabled,owned,selected)}
+
+ function updateSummary(){
+  const summary=orderSummary(product,chosen());
+  root.querySelector('[data-purchase-items]').innerHTML=summary.rows;
+  root.querySelector('[data-purchase-total]').textContent=summary.total;
+ }
+
+ function render(){
+  root.innerHTML=purchaseMarkup(product,{
+   backUrl,paymentsEnabled:getConfig().paymentsEnabled,account:getAccount(),owned,selected,authMode,authEmail,confirmation
+  });
  }
 
  async function refreshAccount(){
   const account=getAccount();
-  const library=account&&getConfig().paymentsEnabled?await request('library?ownership=1',undefined,false).catch(()=>null):null;
-  owned=new Set(library?.owned||[]);
+  owned=new Set(account?.owned||[]);
   if(product)render();
  }
 
@@ -97,8 +117,8 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
   document.title='Finalizar compra | Edital de Bolso';
   const draft=readDraft();
   selected=new Set(draft.product===id&&Array.isArray(draft.items)?draft.items.filter(item=>product.bumps.some(option=>option.id===item)):[]);
-  if(getConfig().paymentsEnabled)void track('AddToCart',product);
   await refreshAccount();
+  return product;
  }
 
  root.addEventListener('change',event=>{

@@ -62,7 +62,7 @@ test('V8 navegador distribui valores por pixel sem total duplicado',async()=>{
 });
 
 
-test('landing de anúncios usa o modelo do material e leva UTMs para o checkout',async()=>{
+test('landing de anúncios usa o layout padrão e leva UTMs para o checkout',async()=>{
  const product={id:a,name:'Resumos Visuais',org:'IBGE',kind:'resumo',description:'Material em PDF.',price_cents:1990,
   includes_text:'Censo Agro I',landing:{sales_template:'practice',sales_headline:'Estude <IBGE>',sales_intro:'Uma coleção em cinco volumes.'},
   materials:[{id:b}],edb_preview_assets:[{id:c,kind:'cover',name:'Capa',mime:'image/png'}]};
@@ -71,7 +71,7 @@ test('landing de anúncios usa o modelo do material e leva UTMs para o checkout'
  request.url.search=new URLSearchParams({slug:'resumos-visuais-'+a,utm_source:'meta',utm_campaign:'resumos_2026',view:'checkout'});
  const {html,status}=await v8.route(request);
  assert.equal(status,200);
- assert.match(html,/edb-sales-practice/);
+ assert.match(html,/class="edb-sales"/);
  assert.match(html,/<h1>Estude &lt;IBGE&gt;<\/h1>/);
  assert.match(html,/Uma coleção em cinco volumes/);
  assert.ok(html.includes('<link rel="canonical" href="https://edital.example.com'+marketingPath(product)+'">'));
@@ -80,12 +80,28 @@ test('landing de anúncios usa o modelo do material e leva UTMs para o checkout'
  assert.match(salesMarkup(product,{},true),/Prévia do anúncio/);
  assert.doesNotMatch(salesMarkup(product,{},true),/view=checkout/);
 });
-test('modelo de landing e texto comercial são validados',()=>{
- const values=normalizeLanding({sales_template:'editorial',sales_headline:' Revisão IBGE ',sales_intro:' Cinco volumes. '});
- assert.equal(values.sales_template,'editorial');
+test('blocos de conteúdo personalizados são validados no layout padrão',()=>{
+ const values=normalizeLanding({sales_headline:' Revisão IBGE ',sales_intro:' Cinco volumes. ',sales_body:'Texto da oferta.',sales_modules:[{title:'Volume 1',description:'Censo Agro'}]});
  assert.equal(values.sales_headline,'Revisão IBGE');
  assert.equal(values.sales_intro,'Cinco volumes.');
- assert.throws(()=>normalizeLanding({sales_template:'invalid'}),{status:400});
+ assert.equal(values.sales_body,'Texto da oferta.');
+ assert.deepEqual(values.sales_modules,[{title:'Volume 1',description:'Censo Agro'}]);
+ assert.throws(()=>normalizeLanding({sales_modules:[{title:'Sem descrição'}]}),{status:400});
+});
+test('checkout inclui o formulário de oito caracteres e os adicionais no HTML inicial',async()=>{
+ const product={id:a,name:'Resumos',org:'IBGE',description:'Material de teste.',price_cents:1990,landing:{bump_product_ids:[b]},materials:[{id:c}],edb_preview_assets:[]};
+ const v8=createV8({env:{MP_MODE:'test'},db:async route=>route.includes('id=in.')
+  ?[{id:b,name:'Combo extra',price_cents:2490,materials:[{id:c}]}]:[product],
+  appUrl:()=>new URL('https://edital.example.com'),payReady:()=>true});
+ const request=req('landing-page');
+ request.url.search=new URLSearchParams({slug:'resumos-'+a,view:'checkout'});
+ const {html,status}=await v8.route(request);
+ assert.equal(status,200);
+ assert.match(html,/data-form="purchase-account"/);
+ assert.match(html,/minlength="8"/);
+ assert.match(html,/Combo extra/);
+ assert.match(html,/Resumo do pedido/);
+ assert.match(html,/inert aria-busy="true"/);
 });
 test('o filtro de concursos agrupa materiais e ordena as opções',()=>{
  assert.deepEqual(contestsWithCounts([{org:'TJ-PB'},{org:'IBGE'},{org:'IBGE'}]),[['IBGE',2],['TJ-PB',1]]);

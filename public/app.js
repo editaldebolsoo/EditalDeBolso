@@ -7,7 +7,7 @@ const labels={approved:'Aprovado',pending:'Pendente',rejected:'Recusado',refunde
 const icons={cart:'<path d="M3 3h2l2 12h12l2-9H6M9 20h.01M18 20h.01"/>',arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',check:'<path d="m5 12 4 4L19 6"/>',shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11zM9 12l2 2 4-4"/>',book:'<path d="M4 4h7l1 2 1-2h7v15h-7l-1 2-1-2H4z"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>'};document.querySelectorAll('[data-icon]').forEach(e=>{e.innerHTML=`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[e.dataset.icon]||''}</svg>`});
 let config={databaseConfigured:false,paymentsEnabled:false,mode:'test',seller:{}},products=[],me=null,page='store',category='Todos',authNext='',cart=[],key=null,admin=null,tab='overview',busy=false,refreshPromise=null,timer,catalogReady=false,catalogRequest=null;
 try{const c=JSON.parse(localStorage.getItem('edb_cart')||'[]');if(Array.isArray(c))cart=c.filter(v=>typeof v==='string');key=sessionStorage.getItem('edb_key')}catch{}
-async function request(route,body,retry=true){const r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'same-origin'});const d=await r.json().catch(()=>({error:'Servidor indisponível.'}));if(r.status===401&&retry&&!['login','signup','recover','reset','refresh','logout'].includes(route)){try{refreshPromise??=request('refresh',{},false).finally(()=>refreshPromise=null);await refreshPromise;return request(route,body,false)}catch{me=null;admin=null;renderUser();if(page==='admin'||page==='admin-entry'){close();$('admin-content').replaceChildren();adminEntry()}}}if(!r.ok){
+async function request(route,body,retry=true){const r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'same-origin'});const d=await r.json().catch(()=>({error:'Servidor indisponível.'}));if(r.status===401&&d?.code!=='SESSION_ABSENT'&&retry&&!['login','signup','recover','reset','refresh','logout'].includes(route)){try{refreshPromise??=request('refresh',{},false).finally(()=>refreshPromise=null);await refreshPromise;return request(route,body,false)}catch{me=null;admin=null;renderUser();if(page==='admin'||page==='admin-entry'){close();$('admin-content').replaceChildren();adminEntry()}}}if(!r.ok){
  if(page==='admin'&&me?.admin&&route.startsWith('admin/')&&['MFA_REQUIRED','STEP_UP_REQUIRED'].includes(d.code))await showAdminMFA();
  throw Object.assign(Error(d.error||'Não foi possível concluir.'),{code:d.code,status:r.status});
 }return d;}
@@ -75,6 +75,7 @@ async function init(){
  const salesRoute=location.pathname.startsWith('/landpages/');
  const productRoute=salesRoute||location.pathname.startsWith('/material/');
  const checkout=productRoute&&!salesRoute&&params.get('view')==='checkout';
+ const recovering=params.get('type')==='recovery'&&params.has('token_hash');
  const id=productRoute?location.pathname.replace(/\/$/,'').slice(-36):null;
  const embedded=JSON.parse($('material-data')?.content.textContent||'null');
  const initial=embedded?.id===id&&Array.isArray(embedded.bumps)===checkout?embedded:null;
@@ -82,8 +83,31 @@ async function init(){
  showLegacyCart();
  if(initial&&!checkout)v8.hydrate(initial);
 
+ const earlyCheckout=checkout&&!recovering&&typeof initial?.paymentsEnabled==='boolean';
+ if(earlyCheckout)applyStoreConfig({...config,databaseConfigured:true,paymentsEnabled:initial.paymentsEnabled,mode:initial.mode});
  const health=request('health').then(applyStoreConfig);
  const consent=v8.init().catch(()=>{});
+ if(checkout&&!recovering){
+  const accountRequest=request('me?ownership=1').catch(()=>null);
+  try{
+   if(!earlyCheckout)await health;
+   const paymentsEnabled=config.paymentsEnabled;
+   const item=await purchase.show(id,location.href,initial);
+   if(paymentsEnabled)void consent.then(()=>page==='purchase'&&v8.event('AddToCart',id,item));
+   void health.then(()=>{if(page==='purchase'&&paymentsEnabled!==config.paymentsEnabled)void purchase.refreshAccount()}).catch(()=>{});
+   const account=await accountRequest;
+   if(page==='purchase'&&account&&!me){
+    me=account;
+    renderUser();
+    await purchase.refreshAccount();
+   }
+  }catch(error){
+   view('purchase');
+   $('purchase-content').innerHTML=empty('Material indisponível',error.message,'<a href="/">Voltar à loja</a>');
+  }
+  return;
+ }
+
  const session=health.then(async()=>{
   me=config.databaseConfigured?await request('me').catch(()=>null):null;
   renderUser();
@@ -94,18 +118,17 @@ async function init(){
   return;
  }
 
- await Promise.all([health,session,checkout?null:consent,productRoute?null:refreshCatalog()]);
- if(params.get('type')==='recovery'&&params.has('token_hash')){
-  modal(`<h2>Nova senha</h2><form data-form="reset"><div class="form-grid">${field('Nova senha','password','password','','required minlength="10" autocomplete="new-password"')}<button type="submit" class="btn primary wide">Alterar senha</button></div><div class="error-message"></div></form>`);
+ await Promise.all([health,session,consent,productRoute?null:refreshCatalog()]);
+ if(recovering){
+  modal(`<h2>Nova senha</h2><form data-form="reset"><div class="form-grid">${field('Nova senha','password','password','','required minlength="8" autocomplete="new-password"')}<button type="submit" class="btn primary wide">Alterar senha</button></div><div class="error-message"></div></form>`);
  }else if(location.pathname.replace(/\/$/,'')==='/admin'){
   await go('admin');
  }else if(productRoute){
   try{
-   if(checkout)await purchase.show(id,location.href,initial);
-   else await v8.show(id,salesRoute);
+   await v8.show(id,salesRoute);
   }catch(error){
-   view(checkout?'purchase':'landing');
-   $(checkout?'purchase-content':'landing-content').innerHTML=empty('Material indisponível',error.message,'<a href="/">Voltar à loja</a>');
+   view('landing');
+   $('landing-content').innerHTML=empty('Material indisponível',error.message,'<a href="/">Voltar à loja</a>');
   }
  }else if(params.get('view')==='account'){
   await act('account');
@@ -137,7 +160,7 @@ async function showAdminMFA(){
  }
 }
 async function go(p){close();if(v8.pixelLoaded()&&p!=='landing'){location.assign(p==='admin'?'/admin':p==='store'?'/':'/?view='+encodeURIComponent(p));return}v8.leave();if(p==='admin'){if(location.pathname!=='/admin')history.replaceState({},'','/admin');if(!me?.admin){adminEntry();return}if(me.mfaRequired){await showAdminMFA();return}view('admin');await loadAdmin();return}if(p==='library'&&!me){auth('login',p);return}if((p==='store'||p==='cart')&&!catalogReady)await refreshCatalog();if(location.pathname==='/admin'||location.pathname.startsWith('/material/')||location.pathname.startsWith('/landpages/'))history.replaceState({},'','/');view(p);if(p==='cart')renderCart();if(p==='library')await loadLibrary()}
-function auth(kind='login',next=''){if(next)authNext=next;next=next||authNext;if(!config.databaseConfigured){modal('<h2>Cadastro em preparação</h2><p class="notice">O banco ainda não foi configurado. Nenhum dado é coletado nesta etapa.</p>');return}const register=kind==='signup',recover=kind==='recover';modal(`<h2>${register?'Criar conta':recover?'Recuperar senha':'Entre na sua conta'}</h2><p class="sub">${register?'Use um e-mail que possa confirmar.':recover?'Informe o e-mail utilizado no cadastro.':'Acesse os materiais e pedidos.'}</p><form data-form="${kind}" data-next="${esc(next)}"><div class="form-grid">${field('E-mail','email','email','','required autocomplete="email"')}${recover?'':field('Senha','password','password','',`required autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="10"':''}`)}<button type="submit" class="btn primary wide">${register?'Cadastrar':recover?'Enviar instruções':'Entrar'}</button></div><div class="error-message" role="alert"></div></form><div class="row">${btn(register?'Já tenho conta':'Criar conta','auth',register?'login':'signup')}${btn('Esqueci minha senha','auth','recover')}</div>`)}
+function auth(kind='login',next=''){if(next)authNext=next;next=next||authNext;if(!config.databaseConfigured){modal('<h2>Cadastro em preparação</h2><p class="notice">O banco ainda não foi configurado. Nenhum dado é coletado nesta etapa.</p>');return}const register=kind==='signup',recover=kind==='recover';modal(`<h2>${register?'Criar conta':recover?'Recuperar senha':'Entre na sua conta'}</h2><p class="sub">${register?'Use um e-mail que possa confirmar.':recover?'Informe o e-mail utilizado no cadastro.':'Acesse os materiais e pedidos.'}</p><form data-form="${kind}" data-next="${esc(next)}"><div class="form-grid">${field('E-mail','email','email','','required autocomplete="email"')}${recover?'':field('Senha','password','password','',`required autocomplete="${register?'new-password':'current-password'}" ${register?'minlength="8"':''}`)}<button type="submit" class="btn primary wide">${register?'Cadastrar':recover?'Enviar instruções':'Entrar'}</button></div><div class="error-message" role="alert"></div></form><div class="row">${btn(register?'Já tenho conta':'Criar conta','auth',register?'login':'signup')}${btn('Esqueci minha senha','auth','recover')}</div>`)}
 function showProduct(id){const p=products.find(x=>x.id===id);if(p)location.assign(productPath(p))}
 function renderCart(){const rows=products.filter(p=>cart.includes(p.id));$('cart-content').innerHTML=rows.length?`<div class="panel">${rows.map(p=>`<div class="panel cart-line"><div><h3>${esc(p.name)}</h3><p class="sub">${esc(p.org)} · ${esc(kinds[p.kind])}</p></div><b>${cash(p.price_cents)}</b>${btn('Remover','remove',p.id)}</div>`).join('')}<div class="cart-summary"><div class="row spread"><strong>Total ${cash(rows.reduce((a,p)=>a+p.price_cents,0))}</strong><button class="btn primary" data-act="checkout" ${config.paymentsEnabled?'':'disabled'}>${config.paymentsEnabled?'Pagar com Mercado Pago':'Pagamento indisponível no momento'}</button></div><p class="sub">${config.paymentsEnabled?'O preço e a disponibilidade serão validados pelo servidor.':'Precisa de ajuda? Fale com a equipe pelo e-mail de atendimento.'}</p>${!config.paymentsEnabled?`<a class="support-link" href="mailto:${esc(config.seller?.email||'contato@zonadev.com.br')}">${esc(config.seller?.email||'contato@zonadev.com.br')}</a>`:''}</div></div>`:empty('Carrinho vazio','Escolha os materiais que deseja estudar.',btn('Ver materiais','catalog','','primary'))}
 async function checkout(){if(!me){auth('login','cart');return}if(!config.paymentsEnabled)throw Error('Vendas desativadas.');if(!cart.length)throw Error('Carrinho vazio.');key??=crypto.randomUUID();safeCart();const d=await request('checkout',{products:cart,key,...v8.context()});await openPayment(cart,d)}
@@ -198,8 +221,8 @@ document.addEventListener('click',event=>{if(orgPicker.open&&!orgPicker.contains
 const v8=createUI({request,modal,close,toast,view,getConfig:()=>config,getAdmin:()=>admin,getProducts:()=>products,reloadAdmin:loadAdmin});const v9=createAdmin({request,modal,close,toast,getAdmin:()=>admin,reloadAdmin:loadAdmin,refreshCatalog,go,upload:uploadForm});
 const purchase=createPurchase({
  root:$('purchase-content'),request,view,getConfig:()=>config,getAccount:()=>me,redirect:openPayment,
- async login(details){await request('login',details);me=await request('me');renderUser()},
- track:(name,item)=>item&&v8.event(name,item.id,item),context:v8.context,esc,cash,field
+ async login(details){await request('login',details);me=await request('me?ownership=1');renderUser()},
+ track:(name,item)=>item&&v8.event(name,item.id,item),context:v8.context
 });
 init().catch(e=>{$('products').innerHTML=empty('Catálogo indisponível','Atualize a página para tentar novamente.');toast(e.message)});
 
