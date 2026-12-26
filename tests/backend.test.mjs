@@ -20,6 +20,7 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
   return response({id:mpOrder,type:'online',processing_mode:'manual',external_reference:order,user_id:'123',currency:'BRL',total_amount:amount,total_paid_amount:amount,status:payStatus,status_detail:payStatus==='processed'?'accredited':payStatus,last_updated_date:'2026-12-23T10:00:00Z'});
  }
  if(p.endsWith('/rpc/record_payment')){state.order.payment_status=b.p_status;state.access=b.p_status==='approved';return response(b.p_status)}if(p==='/rest/v1/audit_log'){state.audit.push(...(Array.isArray(b)?b:[b]));return response(null,201)}if(p==='/rest/v1/webhook_log'){state.audit.push(b);return response(null,201)}if(p==='/rest/v1/materials')return response(u.searchParams.has('product_id')&&u.searchParams.get('product_id')!=='eq.'+product?[]:[{id:material,product_id:product,name:'Resumo.pdf',storage_path:product+'/file.pdf'}]);if(p.startsWith('/storage/v1/object/sign/'))return response({signedURL:'/object/sign/materials/test.pdf?token=short'});if(p.endsWith('/rpc/set_order_access')){state.order.access_override=b.p_override;state.audit.push(b);return response(null)}if(p.endsWith('/rpc/set_direct_grant')){state.audit.push(b);return response(null)}if(p==='/rest/v1/products'){
+ if(u.searchParams.get('edb_preview_assets.kind')==='eq.cover')return response(state.products);
  if(u.searchParams.get('id')?.startsWith('in.(')&&u.searchParams.get('select')?.startsWith('id,active')){
   const selected=u.searchParams.get('id').slice(4,-1).split(',');
   const results=state.products.filter(row=>selected.includes(row.id)&&!row.archived_at&&!row.deleted_at&&(!u.searchParams.has('active')||u.searchParams.get('active')==='eq.'+row.active));
@@ -146,4 +147,27 @@ test('prévia privada exige administrador e anexo do material selecionado',async
  assert.equal(preview.data.name,'Resumo.pdf');
  assert.match(preview.data.url,/^https:\/\/project\.supabase\.co\/storage\/v1\/object\/sign\/materials\//);
  assert.equal(f.calls.find(call=>call.url.pathname.startsWith('/storage/v1/object/sign/')).body.expiresIn,120);
+});
+
+
+test('catálogo retorna a capa cadastrada e mantém materiais sem capa',async()=>{
+ const f=fixture({catalogProducts:[
+  {id:product,name:'Resumo visual',edb_preview_assets:[{id:material}]},
+  {id:other,name:'Simulado',edb_preview_assets:[]}
+ ]});
+ const result=await f.backend.dispatch(req('catalog'));
+ assert.deepEqual(result.data,[
+  {id:product,name:'Resumo visual',cover_url:'/api/preview?product='+product+'&asset='+material},
+  {id:other,name:'Simulado',cover_url:null}
+ ]);
+});
+test('health identifica a chave de habilitação em vez de confundir com o modo',async()=>{
+ const b=createBackend({...env,PAYMENTS_ENABLED:'false'},async()=>response([]));
+ const off=await b.dispatch(req('health'));
+ assert.equal(off.data.mode,'test');
+ assert.equal(off.data.paymentsStatus,'disabled');
+ assert.equal(off.data.paymentsEnabled,false);
+ const incomplete=createBackend({...env,MP_WEBHOOK_SECRET:''},async()=>response([]));
+ assert.equal((await incomplete.dispatch(req('health'))).data.paymentsStatus,'configuration_required');
+ assert.equal((await fixture().backend.dispatch(req('health'))).data.paymentsStatus,'ready');
 });

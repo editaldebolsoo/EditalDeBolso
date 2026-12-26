@@ -2,11 +2,12 @@ import {createServer} from 'node:http';import {readFile} from 'node:fs/promises'
 const root=resolve('public');const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.jpg':'image/jpeg','.pdf':'application/pdf','.svg':'image/svg+xml'};
 createServer(async(req,res)=>{
  const url=new URL(req.url,'http://local');
- if(url.pathname.startsWith('/material/')){
+ const salesPage=url.pathname.startsWith('/landpages/');
+ if(url.pathname.startsWith('/material/')||salesPage){
   const params=new URLSearchParams(url.search);
   params.delete('route');
   params.set('slug',url.pathname.replace(/\/$/,'').split('/').pop());
-  req.url='/api/landing-page?'+params;
+  req.url='/api/'+(salesPage?'sales-page':'landing-page')+'?'+params;
   return handler(req,res);
  }
  if(url.pathname.startsWith('/api/')){try{let chunks=[],n=0;for await(const c of req){n+=c.length;if(n>1024*1024){res.statusCode=413;return res.end('Payload too large')}chunks.push(c)}if(n)req.body=JSON.parse(Buffer.concat(chunks).toString());await handler(req,res)}catch{res.statusCode=400;res.end('Bad request')}return}

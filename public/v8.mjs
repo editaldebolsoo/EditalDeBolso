@@ -5,10 +5,16 @@ const cash=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).f
 const keys=['utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
 const campaignFields={utm_source:'Origem',utm_medium:'Meio',utm_campaign:'Campanha',utm_content:'Criativo',utm_term:'Público ou posicionamento'};
 export const materialKinds={resumo:'Resumo visual',simulado:'Simulado',apostila:'Apostila visual',kit:'Kit reta final'};
+export function contestsWithCounts(products){
+ const counts=new Map();
+ for(const product of products)counts.set(product.org,(counts.get(product.org)||0)+1);
+ return [...counts].sort(([a],[b])=>a.localeCompare(b,'pt-BR'));
+}
 const cleanUTM=v=>Object.fromEntries(keys.flatMap(k=>typeof v?.[k]==='string'&&/^[a-zA-Z0-9_.~-]{1,120}$/.test(v[k])&&!/\d{8,}/.test(v[k])?[[k,v[k]]]:[]));
 const uid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export function productPath(p){const slug=String(p.name||'material').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,75)||'material';return '/material/'+slug+'-'+p.id}
-export function buildCampaign(origin,p,values){const url=new URL(productPath(p),origin);for(const [k,v] of Object.entries(cleanUTM(values)))url.searchParams.set(k,v);return url.href}
+export function marketingPath(p){return productPath(p).replace('/material/','/landpages/')}
+export function buildCampaign(origin,p,values){const url=new URL(marketingPath(p),origin);for(const [k,v] of Object.entries(cleanUTM(values)))url.searchParams.set(k,v);return url.href}
 const button=(label,act,id='',style='outline')=>'<button class="btn '+style+' small" type="button" data-act="'+esc(act)+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
 const input=(label,name,value='',type='text',extra='')=>'<label class="field">'+esc(label)+'<input name="'+esc(name)+'" value="'+esc(value)+'" type="'+type+'" '+extra+'></label>';
 const area=(label,name,value='')=>'<label class="field wide">'+esc(label)+'<textarea name="'+esc(name)+'" rows="3">'+esc(value)+'</textarea></label>';
@@ -71,6 +77,62 @@ export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)
  section('Perguntas frequentes',faq.map(x=>'<details><summary>'+esc(x.q)+'</summary><p>'+esc(x.a)+'</p></details>').join('')+'<details><summary>Como recebo o material?</summary><p>Entre na conta usada na compra e abra Minha biblioteca após a confirmação do pagamento.</p></details><details><summary>Como falar com a equipe?</summary><p data-landing-support-email>'+esc(config.seller?.email||'contato@zonadev.com.br')+'</p></details>')+
  (!draft?'<section class="v8-final-offer"><div><h2>'+esc(title)+'</h2><p>Entrega digital em PDF</p></div><div><strong>'+cash(p.price_cents)+'</strong>'+buy+'</div></section><div class="v8-mobile-buy"><div><small>Pagamento único</small><strong>'+cash(p.price_cents)+'</strong></div>'+buy+'</div>':'')+'</div>'
 }
+export function salesMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'?view=checkout'){
+ const l=p.landing||{},title=l.sales_headline||l.commercial_title||p.name,assets=p.assets||[];
+ const template=l.sales_template||(p.kind==='simulado'?'practice':'editorial');
+ const practice=template==='practice';
+ const cover=assets.find(asset=>asset.kind==='cover');
+ const samples=assets.filter(asset=>asset.kind==='sample');
+ const gallery=assets.filter(asset=>asset.kind==='gallery');
+ const contents=String(p.includes_text||'').split('\n').map(line=>line.trim()).filter(Boolean);
+ const benefits=Array.isArray(l.benefits)?l.benefits:[];
+ const faq=Array.isArray(l.faq)?l.faq:[];
+ const count=p.file_count??p.materials?.filter(file=>!file.retired_at).length;
+ const facts=[[count,'PDF','PDFs'],[l.page_count,'página','páginas'],[p.question_count,'questão','questões']].filter(([n])=>Number(n)>0);
+ const assetUrl=asset=>'/api/preview?product='+encodeURIComponent(p.id)+'&asset='+encodeURIComponent(asset.id)+(draft?'&draft=1':'');
+ const canBuy=!draft&&config.paymentsEnabled&&count>0;
+ const buy=canBuy?'<a class="edb-sales-buy" href="'+esc(purchaseUrl)+'">Quero acessar o material <span aria-hidden="true">→</span></a>':'';
+ const status=draft?'Prévia do anúncio':canBuy?'Pagamento único · Entrega digital':'Pagamento indisponível no momento';
+ const sampleLink=asset=>'<a class="edb-sales-sample" data-v8-sample="'+esc(p.id)+'" target="_blank" rel="noopener" href="'+esc(assetUrl(asset))+'">Abrir amostra grátis <span aria-hidden="true">↗</span></a>';
+ const contentsBlock=contents.length?`<section id="conteudo" class="edb-sales-block"><h2>O que você recebe</h2><ul class="edb-sales-content">${contents.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:'';
+ const sampleBlock=gallery.length||samples.length?`<section class="edb-sales-block"><h2>Veja por dentro</h2>
+   ${gallery.length?`<div class="v8-gallery">${gallery.map(asset=>`<a href="${esc(assetUrl(asset))}" target="_blank" rel="noopener"><img src="${esc(assetUrl(asset))}" alt="${esc(asset.name)}" loading="lazy" decoding="async"></a>`).join('')}</div>`:''}
+   ${samples.map(sampleLink).join('')}
+  </section>`:'';
+ return `<article class="edb-sales ${practice?'edb-sales-practice':'edb-sales-editorial'}">
+ <section class="edb-sales-hero">
+  <div class="wrap edb-sales-grid">
+   <div class="edb-sales-copy">
+    <p class="edb-sales-label">${esc([p.org,materialKinds[p.kind],p.exam_role].filter(Boolean).join(' · '))}</p>
+    <h1>${esc(title)}</h1>
+    <p class="edb-sales-lead">${esc(l.sales_intro||p.description)}</p>
+    ${facts.length?`<dl class="edb-sales-facts">${facts.map(([n,one,many])=>`<div><dt>${esc(n)}</dt><dd>${Number(n)===1?one:many}</dd></div>`).join('')}</dl>`:''}
+    <div class="edb-sales-hero-actions">${buy}${samples[0]?sampleLink(samples[0]):contents.length?'<a class="edb-sales-sample" href="#conteudo">Veja o conteúdo ↓</a>':''}</div>
+    <p class="edb-sales-note">${canBuy?cash(p.price_cents)+' · ':''}${esc(status)}</p>
+   </div>
+   <div class="edb-sales-art">
+    ${cover?`<img src="${esc(assetUrl(cover))}" alt="Capa de ${esc(title)}" fetchpriority="high" decoding="async">`:`<div class="edb-sales-book"><span>Edital de Bolso</span><strong>${esc(title)}</strong><span>Material digital em PDF</span></div>`}
+   </div>
+  </div>
+ </section>
+ <div class="wrap edb-sales-body">
+  ${practice?sampleBlock+contentsBlock:contentsBlock+sampleBlock}
+  ${benefits.length?`<section class="edb-sales-block"><h2>Como o material ajuda nos estudos</h2>${list(benefits)}</section>`:''}
+  ${l.syllabus?.length?`<section class="edb-sales-block"><h2>Conteúdo programático</h2>${list(l.syllabus)}</section>`:''}
+  <section class="edb-sales-offer" aria-labelledby="oferta-titulo">
+   <div><h2 id="oferta-titulo">${esc(title)}</h2><p>Os PDFs ficam na sua biblioteca após a confirmação do pagamento.</p></div>
+   <div class="edb-sales-offer-price"><small>Pagamento único</small><strong>${cash(p.price_cents)}</strong>${buy||`<p class="edb-sales-note">${esc(status)}</p>`}</div>
+  </section>
+  <section class="edb-sales-block edb-sales-faq"><h2>Perguntas frequentes</h2>
+   ${faq.map(item=>`<details><summary>${esc(item.q)}</summary><p>${esc(item.a)}</p></details>`).join('')}
+   <details><summary>Onde acesso os arquivos?</summary><p>Entre na conta usada na compra e abra Minha biblioteca.</p></details>
+   <details><summary>Como falar com a equipe?</summary><p data-landing-support-email>${esc(config.seller?.email||'contato@zonadev.com.br')}</p></details>
+  </section>
+ </div>
+ ${canBuy?`<div class="edb-sales-sticky"><strong>${cash(p.price_cents)}</strong>${buy}</div>`:''}
+</article>`;
+}
+
 export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getProducts,reloadAdmin}){
  let prefs={decided:false,analytics:false,marketing:false,available:{analytics:false,marketing:false}},active=null,draft=false;
  const marketing=createBrowserMarketing({request});
@@ -120,14 +182,14 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   if(prefs.analytics)context();
   if(active&&!draft)await event('ViewContent',active.id);
  }
- async function show(id){
+ async function show(id,sales=false){
   if(!uid(id))throw Error('Material indisponível.');
   const p=await request('product?id='+encodeURIComponent(id),undefined,false);
   const url=new URL(productPath(p),location.origin);
   for(const [key,value] of Object.entries(cleanUTM(Object.fromEntries(new URLSearchParams(location.search)))))url.searchParams.set(key,value);
   url.searchParams.set('view','checkout');
-  active=p;draft=false;view('landing');root().innerHTML=landingMarkup(p,getConfig(),false,url.pathname+url.search);
-  document.title=(p.landing?.commercial_title||p.name)+' | Edital de Bolso';
+  active=p;draft=false;view('landing');root().innerHTML=(sales?salesMarkup:landingMarkup)(p,getConfig(),false,url.pathname+url.search);
+  document.title=((sales&&p.landing?.sales_headline)||p.landing?.commercial_title||p.name)+' | Edital de Bolso';
   await event('ViewContent',p.id);
  }
  function adminProduct(id){const p=getAdmin()?.products.find(x=>x.id===id);if(!p)throw Error('Material não encontrado.');return p}
@@ -138,10 +200,10 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   for(const id of selected)if(!choices.some(item=>item.id===id))options.push([id,'Material indisponível']);
   return '<fieldset class="wide purchase-admin-options"><legend>Adicionais da compra</legend><p class="sub">Até três materiais da loja, oferecidos pelo preço do catálogo.</p>'+[0,1,2].map(index=>select('Adicional '+(index+1),'bump_product',options,selected[index]||'')).join('')+'</fieldset>';
  }
- function editLanding(id){const p=adminProduct(id),l=p.landing||{},d=l.demo||{};modal('<h2>Apresentação comercial</h2><p class="sub">'+esc(p.name)+' · as informações abaixo aparecem na página individual.</p><form data-form="v8-landing" data-id="'+esc(id)+'"><div class="form-grid">'+input('Título comercial','commercial_title',l.commercial_title,'text','maxlength="180"')+input('Quantidade de páginas','page_count',l.page_count,'number','min="1" max="10000"')+input('Descrição SEO','seo_description',l.seo_description,'text','maxlength="160"')+area('Conteúdo programático (um item por linha)','syllabus',(l.syllabus||[]).join('\n'))+area('Diferenciais (um item por linha)','benefits',(l.benefits||[]).join('\n'))+area('FAQ (pergunta | resposta por linha)','faq',(l.faq||[]).map(x=>x.q+' | '+x.a).join('\n'))+area('Questão demonstrativa','question',d.question)+area('Alternativas (uma por linha, de 2 a 5)','options',(d.options||[]).join('\n'))+input('Alternativa correta (1 a 5)','correct',Number.isInteger(d.correct)?d.correct+1:'','number','min="1" max="5"')+area('Resolução comentada','explanation',d.explanation)+bumpFields(p)+'<button type="submit" class="btn primary wide">Salvar apresentação</button></div>'+error+'</form>')}
+ function editLanding(id){const p=adminProduct(id),l=p.landing||{},d=l.demo||{};modal('<h2>Apresentação comercial</h2><p class="sub">'+esc(p.name)+' · configure o conteúdo da landing de vendas e a apresentação do material.</p><form data-form="v8-landing" data-id="'+esc(id)+'"><div class="form-grid">'+select('Modelo da landing','sales_template',[['editorial','Resumo e apostila · Editorial'],['practice','Simulados e treino · Prática']],l.sales_template||(p.kind==='simulado'?'practice':'editorial'))+input('Título da landing','sales_headline',l.sales_headline,'text','maxlength="180"')+area('Texto de abertura da landing','sales_intro',l.sales_intro)+input('Título comercial','commercial_title',l.commercial_title,'text','maxlength="180"')+input('Quantidade de páginas','page_count',l.page_count,'number','min="1" max="10000"')+input('Descrição SEO','seo_description',l.seo_description,'text','maxlength="160"')+area('Conteúdo programático (um item por linha)','syllabus',(l.syllabus||[]).join('\n'))+area('Diferenciais (um item por linha)','benefits',(l.benefits||[]).join('\n'))+area('FAQ (pergunta | resposta por linha)','faq',(l.faq||[]).map(x=>x.q+' | '+x.a).join('\n'))+area('Questão demonstrativa','question',d.question)+area('Alternativas (uma por linha, de 2 a 5)','options',(d.options||[]).join('\n'))+input('Alternativa correta (1 a 5)','correct',Number.isInteger(d.correct)?d.correct+1:'','number','min="1" max="5"')+area('Resolução comentada','explanation',d.explanation)+bumpFields(p)+'<button type="submit" class="btn primary wide">Salvar apresentação</button></div>'+error+'</form>')}
  function assets(id){const p=adminProduct(id),a=p.edb_preview_assets||[];modal('<h2>Capa e amostras gratuitas</h2><p class="notice">Não envie o PDF vendido aqui. Estes arquivos ficam acessíveis na landing publicada.</p>'+a.map(x=>'<div class="row spread v8-asset"><a href="/api/preview?product='+esc(id)+'&asset='+esc(x.id)+'&draft=1" target="_blank" rel="noopener">'+esc(x.kind+' · '+x.name)+'</a>'+button('Remover','v8-remove-asset',id+'|'+x.id)+'</div>').join('')+'<form data-form="v8-asset" data-id="'+esc(id)+'"><div class="form-grid">'+select('Tipo de arquivo','kind',[['cover','Capa'],['gallery','Página da galeria'],['sample','Amostra gratuita']],'gallery')+'<label class="field wide">Arquivo JPG, PNG, WebP ou amostra PDF (até 10 MB)<input type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required></label><button type="submit" class="btn primary wide">Anexar</button></div>'+error+'</form>')}
  async function campaign(id){const p=adminProduct(id),d=await request('marketing/admin/pixel?product='+encodeURIComponent(id));modal('<h2>Marketing e campanhas</h2><p class="sub">'+esc(p.name)+' · '+(d.enabled?'Marketing habilitado no servidor':'Rastreamento publicitário desativado no servidor')+'</p><form data-form="v8-pixel" data-id="'+esc(id)+'"><div class="form-grid">'+select('Configuração do pixel','mode',[['default','Pixel padrão'],['custom','Pixel autorizado'],['disabled','Desativar rastreamento']],d.mode)+select('Pixel personalizado','pixel',[['','Nenhum'],...d.allowed.map(x=>[x,x])],d.pixel_id||'')+'<button type="submit" class="btn dark wide">Salvar pixel</button></div>'+error+'</form><hr><h3>Link do criativo para este material</h3><p class="sub">Use um identificador por criativo. O material desta página será o principal da oferta. Use letras, números, hífen, ponto e sublinhado.</p><form data-form="v8-campaign" data-id="'+esc(id)+'"><div class="form-grid">'+keys.map(k=>input(campaignFields[k],k,'','text','maxlength="120" '+(['utm_campaign','utm_content'].includes(k)?'required':''))).join('')+'<button type="submit" class="btn primary wide">Gerar link</button></div>'+error+'</form><label class="field">Link para divulgação<input id="v8-campaign-link" readonly value="'+esc(buildCampaign(location.origin,p,{}))+'"></label>'+button('Copiar link','v8-copy-campaign'))}
- function preview(id){const p=adminProduct(id);active={...p,assets:p.edb_preview_assets||[]};draft=true;close();view('landing');root().innerHTML='<div class="wrap row">'+button('Voltar ao painel','refresh-admin')+'<span class="notice">Prévia administrativa</span></div>'+landingMarkup(active,getConfig(),true)}
+ function preview(id){const p=adminProduct(id);active={...p,assets:p.edb_preview_assets||[]};draft=true;close();view('landing');root().innerHTML='<div class="wrap row">'+button('Voltar ao painel','refresh-admin')+'<span class="notice">Prévia administrativa</span></div>'+salesMarkup(active,getConfig(),true)}
  function dashboardHtml(){const ps=getAdmin()?.products||[],now=new Date(),start=new Date(Date.now()-6*86400000);const iso=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Maceio',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);return '<div class="panel v8-report"><h3>Inteligência comercial</h3><p class="sub">Análise consentida e números financeiros independentes. Sessões observadas não são pessoas únicas nem um funil sequencial.</p><form data-form="v8-report"><div class="form-grid">'+input('De','start',iso(start),'date','required')+input('Até','end',iso(now),'date','required')+select('Concurso','org',[['','Todos'],...[...new Set(ps.map(p=>p.org))].map(x=>[x,x])],'')+select('Material','product',[['','Todos'],...ps.map(x=>[x.id,x.name])],'')+'<button class="btn dark wide" type="submit">Consultar desempenho</button></div>'+error+'</form><div id="v8-report-result" aria-live="polite"><p class="sub">Selecione um período de até 93 dias.</p></div></div>'}
  async function report(filters){
   const el=document.getElementById('v8-report-result');
@@ -172,7 +234,7 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
  }
  async function submit(kind,id,d,form){
   if(kind==='v8-consent'){await choose(d.analytics==='on',d.marketing==='on');return true}
-  if(kind==='v8-landing'){const faq=String(d.faq||'').split('\n').filter(x=>x.trim()).map(x=>{const i=x.indexOf('|');if(i<1)throw Error('Use pergunta | resposta em cada linha do FAQ.');return {q:x.slice(0,i).trim(),a:x.slice(i+1).trim()}});await request('admin/landing',{product:id,landing:{commercial_title:d.commercial_title,seo_description:d.seo_description,page_count:d.page_count,syllabus:d.syllabus,benefits:d.benefits,faq,bump_product_ids:form.getAll('bump_product').filter(Boolean),demo:d.question?.trim()?{question:d.question,options:d.options.split('\n').filter(x=>x.trim()),correct:d.correct?Number(d.correct)-1:-1,explanation:d.explanation}:null}});close();await reloadAdmin();toast('Apresentação salva.');return true}
+  if(kind==='v8-landing'){const faq=String(d.faq||'').split('\n').filter(x=>x.trim()).map(x=>{const i=x.indexOf('|');if(i<1)throw Error('Use pergunta | resposta em cada linha do FAQ.');return {q:x.slice(0,i).trim(),a:x.slice(i+1).trim()}});await request('admin/landing',{product:id,landing:{sales_template:d.sales_template,sales_headline:d.sales_headline,sales_intro:d.sales_intro,commercial_title:d.commercial_title,seo_description:d.seo_description,page_count:d.page_count,syllabus:d.syllabus,benefits:d.benefits,faq,bump_product_ids:form.getAll('bump_product').filter(Boolean),demo:d.question?.trim()?{question:d.question,options:d.options.split('\n').filter(x=>x.trim()),correct:d.correct?Number(d.correct)-1:-1,explanation:d.explanation}:null}});close();await reloadAdmin();toast('Apresentação salva.');return true}
   if(kind==='v8-asset'){const file=form.get('file');if(!file?.size||file.size>10485760)throw Error('Selecione arquivo de até 10 MB.');const payload={product:id,kind:d.kind,mime:file.type,name:file.name,size:file.size};const signed=await request('admin/preview-upload',payload);const u=new URL(signed.url);if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error('URL de upload inválida.');const r=await fetch(u.href,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});if(!r.ok)throw Error('Falha no envio.');await request('admin/preview-finish',{...payload,path:signed.path});await reloadAdmin();assets(id);toast('Arquivo anexado.');return true}
   if(kind==='v8-pixel'){await request('marketing/admin/pixel',{product:id,mode:d.mode,pixel:d.pixel});toast('Configuração salva.');return true}
   if(kind==='v8-campaign'){const p=adminProduct(id);for(const k of keys)if(d[k]&&!cleanUTM(d)[k])throw Error('UTM inválida. Use códigos sem dados pessoais.');document.getElementById('v8-campaign-link').value=buildCampaign(location.origin,p,d);return true}

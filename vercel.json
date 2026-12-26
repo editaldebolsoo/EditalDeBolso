@@ -4,6 +4,10 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/landpages/:slug",
+      "destination": "/api/index?route=sales-page&slug=:slug"
+    },
+    {
       "source": "/material/:slug",
       "destination": "/api/index?route=landing-page&slug=:slug"
     },

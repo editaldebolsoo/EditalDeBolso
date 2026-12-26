@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createV8,validConsent,attribution,campaignPath,slugId,reportRange,configFromEnv,effectivePixel,makePurchases,normalizeLanding,magicMatches,POLICY} from '../lib/v8.mjs';
 import {createBackend} from '../lib/backend.mjs';
-import {landingMarkup,buildCampaign,productPath} from '../public/v8.mjs';
+import {landingMarkup,salesMarkup,buildCampaign,productPath,marketingPath,contestsWithCounts} from '../public/v8.mjs';
 const orderId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',a='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',b='cccccccc-cccc-4ccc-8ccc-cccccccccccc',c='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const now=Date.now(),approved=new Date(now-10000).toISOString(),consent={id:c,marketing:true,analytics:true,version:POLICY,expires_at:new Date(now+86400000).toISOString(),updated_at:new Date(now-60000).toISOString()};
 const order={id:orderId,payment_mode:'live',payment_status:'approved',verified:true,total_cents:3990,approved_at:approved};
@@ -13,7 +13,7 @@ test('V8 exclui testes, pendentes, cortesias, consentimento expirado ou posterio
 test('V8 não envia valor de item desativado nem de pixel não autorizado',()=>{assert.equal(events({snapshot:{[a]:'123456',[b]:'999999'}})[0].custom_data.value,19.9);assert.deepEqual(events({snapshot:{}}),[]);assert.throws(()=>events({items:[items[0]]}))});
 test('V8 configuração default, custom e disabled',()=>{const cf=configFromEnv({META_PIXEL_ID:'123456',META_PIXEL_TOKENS_JSON:'{"123456":"private","234567":"private"}',META_GRAPH_API_VERSION:'v24.0'});assert.equal(cf.enabled,false);assert.equal(effectivePixel(null,cf),'123456');assert.equal(effectivePixel({mode:'custom',pixel_id:'234567'},cf),'234567');assert.equal(effectivePixel({mode:'disabled'},cf),null);assert.equal(effectivePixel({mode:'custom',pixel_id:'999999'},cf),null)});
 test('V8 filtros de UTM rejeitam e-mail, telefone e parâmetros desconhecidos',()=>{assert.deepEqual(attribution({utm_source:'meta',utm_campaign:'ibge_2026',utm_content:'a@b.com',utm_term:'79999999999',url:'https://example.org'}),{utm_source:'meta',utm_campaign:'ibge_2026'})});
-test('V8 URL compartilhável inclui id e mesmo slug na interface e servidor',()=>{const p={id:a,name:'Simulado IBGE – Recenseador'};assert.equal(campaignPath(p),productPath(p));assert.equal(slugId(productPath(p)),a);assert.equal(slugId('invalid'),null);const u=new URL(buildCampaign('https://edital.example.com',p,{utm_source:'meta',utm_content:'bad@email.com'}));assert.equal(u.searchParams.get('utm_source'),'meta');assert.equal(u.searchParams.has('utm_content'),false)});
+test('V8 URL compartilhável inclui id e mesmo slug na interface e servidor',()=>{const p={id:a,name:'Simulado IBGE – Recenseador'};assert.equal(campaignPath(p),marketingPath(p));assert.notEqual(campaignPath(p),productPath(p));assert.equal(slugId(productPath(p)),a);assert.equal(slugId('invalid'),null);const u=new URL(buildCampaign('https://edital.example.com',p,{utm_source:'meta',utm_content:'bad@email.com'}));assert.equal(u.pathname,marketingPath(p));assert.equal(u.searchParams.get('utm_source'),'meta');assert.equal(u.searchParams.has('utm_content'),false)});
 test('V8 data de relatório inclui dia final no fuso brasileiro e limita intervalo',()=>{assert.deepEqual(reportRange('2026-12-25','2026-12-25'),{p_start:'2026-12-25T03:00:00.000Z',p_end:'2026-12-26T03:00:00.000Z'});assert.throws(()=>reportRange('2026-02-30','2026-03-01'));assert.throws(()=>reportRange('2025-01-01','2026-12-01'))});
 test('V8 consentimento versionado e independente',()=>{assert.equal(validConsent(consent,'analytics',now),true);assert.equal(validConsent({...consent,version:'old'},'analytics',now),false);assert.equal(validConsent({...consent,analytics:false},'analytics',now),false);assert.equal(validConsent({...consent,analytics:false},'marketing',now),true)});
 test('V8 campos comerciais e questão demonstrativa são validados',()=>{const l=normalizeLanding({page_count:12,syllabus:'A\nB',demo:{question:'Q',options:['A','B'],correct:1,explanation:'Comentário'}});assert.deepEqual(l.syllabus,['A','B']);assert.equal(l.demo.correct,1);assert.throws(()=>normalizeLanding({page_count:-1}));assert.throws(()=>normalizeLanding({demo:{question:'Q',options:['A'],correct:1}}))});
@@ -59,4 +59,34 @@ test('V8 navegador distribui valores por pixel sem total duplicado',async()=>{
  const t=createBrowserMarketing({w,d,request:async(path)=>({pixel_id:path.endsWith(a)?'123456':'234567'})});
  t.configure({marketing:true,browserPixelEnabled:true});await t.action('InitiateCheckout',[{id:a,price_cents:1990},{id:b,price_cents:2000}],'order');
  const q=w.fbq.queue.filter(x=>x[0]==='trackSingle'&&x[2]==='InitiateCheckout');assert.equal(q.length,2);assert.equal(q.reduce((n,x)=>n+x[3].value,0),39.9);await t.action('InitiateCheckout',[{id:a,price_cents:1990},{id:b,price_cents:2000}],'order');assert.equal(w.fbq.queue.filter(x=>x[2]==='InitiateCheckout').length,2);assert.equal(groupedParams([{id:a,price_cents:1990}]).value,19.9);
+});
+
+
+test('landing de anúncios usa o modelo do material e leva UTMs para o checkout',async()=>{
+ const product={id:a,name:'Resumos Visuais',org:'IBGE',kind:'resumo',description:'Material em PDF.',price_cents:1990,
+  includes_text:'Censo Agro I',landing:{sales_template:'practice',sales_headline:'Estude <IBGE>',sales_intro:'Uma coleção em cinco volumes.'},
+  materials:[{id:b}],edb_preview_assets:[{id:c,kind:'cover',name:'Capa',mime:'image/png'}]};
+ const v8=createV8({env:{},db:async()=>[product],appUrl:()=>new URL('https://edital.example.com'),payReady:()=>true});
+ const request=req('sales-page');
+ request.url.search=new URLSearchParams({slug:'resumos-visuais-'+a,utm_source:'meta',utm_campaign:'resumos_2026',view:'checkout'});
+ const {html,status}=await v8.route(request);
+ assert.equal(status,200);
+ assert.match(html,/edb-sales-practice/);
+ assert.match(html,/<h1>Estude &lt;IBGE&gt;<\/h1>/);
+ assert.match(html,/Uma coleção em cinco volumes/);
+ assert.ok(html.includes('<link rel="canonical" href="https://edital.example.com'+marketingPath(product)+'">'));
+ assert.ok(html.includes(productPath(product)+'?utm_source=meta&amp;utm_campaign=resumos_2026&amp;view=checkout'));
+ assert.doesNotMatch(html,/<h1>Finalizar compra/);
+ assert.match(salesMarkup(product,{},true),/Prévia do anúncio/);
+ assert.doesNotMatch(salesMarkup(product,{},true),/view=checkout/);
+});
+test('modelo de landing e texto comercial são validados',()=>{
+ const values=normalizeLanding({sales_template:'editorial',sales_headline:' Revisão IBGE ',sales_intro:' Cinco volumes. '});
+ assert.equal(values.sales_template,'editorial');
+ assert.equal(values.sales_headline,'Revisão IBGE');
+ assert.equal(values.sales_intro,'Cinco volumes.');
+ assert.throws(()=>normalizeLanding({sales_template:'invalid'}),{status:400});
+});
+test('o filtro de concursos agrupa materiais e ordena as opções',()=>{
+ assert.deepEqual(contestsWithCounts([{org:'TJ-PB'},{org:'IBGE'},{org:'IBGE'}]),[['IBGE',2],['TJ-PB',1]]);
 });
