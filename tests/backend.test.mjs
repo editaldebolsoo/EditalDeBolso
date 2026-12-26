@@ -1,12 +1,12 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {createHmac} from 'node:crypto';import {createBackend} from '../lib/backend.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {createHash,createHmac} from 'node:crypto';import {createBackend} from '../lib/backend.mjs';
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',product='cccccccc-cccc-4ccc-8ccc-cccccccccccc',order='dddddddd-dddd-4ddd-8ddd-dddddddddddd',material='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',key='ffffffff-ffff-4fff-8fff-ffffffffffff';
 const mpOrder='ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9';
 const mpLink='https://www.mercadopago.com.br/checkout/v1/redirect?order_id='+mpOrder;
 const token='e30.'+Buffer.from(JSON.stringify({sub:user,session_id:key,exp:Math.floor(Date.now()/1000)+3600,aal:'aal1'})).toString('base64url')+'.test';
 const env={EDB_ADMIN_MFA_REQUIRED:'false',APP_URL:'https://edital.example.com',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'secret-service',SUPABASE_PUBLISHABLE_KEY:'public-key',MP_ACCESS_TOKEN:'mp-token',MP_WEBHOOK_SECRET:'webhook-secret',MP_COLLECTOR_ID:'123',PAYMENTS_ENABLED:'true',MP_MODE:'test'};
 const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
-function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false,catalogProducts=[],guestCheckout=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null,products:structuredClone(catalogProducts)};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/signup')return response({},201);if(p==='/auth/v1/otp')return response({});if(p==='/auth/v1/verify')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')||p.endsWith('/rpc/edb_create_guest_checkout')){
- if(p.endsWith('/rpc/edb_create_guest_checkout'))Object.assign(state.order,{guest_email:b.p_email,customer_id:null});
+function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false,catalogProducts=[],guestCheckout=false,mail=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null,products:structuredClone(catalogProducts)};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/signup')return response({},201);if(p==='/auth/v1/otp')return response({});if(p==='/auth/v1/admin/generate_link')return response({hashed_token:'example_token_hash_length_over_32_characters'});if(u.hostname==='api.resend.com'&&p==='/emails')return response({id:other});if(p==='/auth/v1/verify'||p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')||p.endsWith('/rpc/edb_create_guest_checkout')){
+ if(p.endsWith('/rpc/edb_create_guest_checkout'))Object.assign(state.order,{guest_email:b.p_email,guest_checkout_key:b.p_key,customer_id:null});
  if(offer)state.order.total_cents=b.p_products.includes(offer.id)?1990+offer.price_cents:1990;
  return response(order)
 }if(p==='/rest/v1/orders'&&method==='PATCH'){
@@ -38,7 +38,7 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
  if(u.searchParams.get('id')==='eq.'+product)return response([{id:product,name:'Resumo',price_cents:1990,landing:{bump_product_ids:[offer.id]},materials:[{id:material}]}]);
  if(u.searchParams.get('id')==='in.('+offer.id+')')return response([offer]);
  return response([])
-}throw Error('Unexpected route: '+raw)};const backend=createBackend({...env,EDB_GUEST_CHECKOUT_ENABLED:guestCheckout===null?undefined:String(guestCheckout)},fake);return {state,calls,backend};}
+}throw Error('Unexpected route: '+raw)};const backend=createBackend({...env,EDB_GUEST_CHECKOUT_ENABLED:guestCheckout===null?undefined:String(guestCheckout),...(mail?{RESEND_API_KEY:'test-resend',EDB_PURCHASE_EMAIL_FROM:'Edital de Bolso <compras@example.com>'}:{})},fake);return {state,calls,backend};}
 const req=(route,body,headers={})=>({url:'/api/'+route,method:body===undefined?'GET':'POST',body,headers:{origin:env.APP_URL,'content-type':'application/json',cookie:'edb_at='+token,...headers}});
 function webhook(body={type:'order',data:{id:mpOrder}},queryId=mpOrder){
  const ts=String(Math.floor(Date.now()/1000)),rid='request';
@@ -209,9 +209,38 @@ test('visitante cria pedido com e-mail e adicional sem autenticação ou envio p
  const sent=f.calls.filter(c=>c.url.pathname==='/auth/v1/otp');
  assert.equal(sent.length,1);
  assert.equal(sent[0].body.email,'aluno@example.com');
- assert.equal(sent[0].url.searchParams.get('redirect_to'),env.APP_URL+'/?purchase_access=1');
+ assert.equal(sent[0].url.searchParams.get('redirect_to'),env.APP_URL+'/?purchase_access=1&order='+order);
+ assert.equal(sent[0].body.code_challenge_method,'s256');
+ const access=await f.backend.dispatch(req('purchase-access/verify',{code:key,order},{cookie:''}));
+ const exchange=f.calls.find(c=>c.url.searchParams.get('grant_type')==='pkce');
+ assert.equal(createHash('sha256').update(exchange.body.code_verifier).digest('base64url'),sent[0].body.code_challenge);
+ assert.equal(access.cookies.length,2);
  assert.ok(f.state.order.guest_email_sent_at);
  await assert.rejects(()=>f.backend.dispatch(req('library',undefined,{cookie:''})),{status:401});
+});
+test('confirmação personalizada lista os materiais pagos e contém link de uso único da loja',async()=>{
+ const f=fixture({guestCheckout:true,mail:true,linked:true,amount:'29.90',offer:{id:other,name:'Combo <4 bônus>',price_cents:1000}});
+ Object.assign(f.state.order,{guest_email:'aluno@example.com',customer_id:null,total_cents:2990});
+ await f.backend.dispatch(webhook());
+ const authLink=f.calls.find(c=>c.url.pathname==='/auth/v1/admin/generate_link');
+ assert.deepEqual(authLink.body,{email:'aluno@example.com',type:'magiclink'});
+ const [sent]=f.calls.filter(c=>c.url.hostname==='api.resend.com');
+ assert.deepEqual(sent.body.to,['aluno@example.com']);
+ assert.match(sent.body.subject,/Compra confirmada/);
+ assert.match(sent.body.html,/Obrigado pela compra/);
+ assert.match(sent.body.html,/Resumo/);
+ assert.match(sent.body.html,/Combo &lt;4 bônus&gt;/);
+ assert.match(sent.body.text,/29,90/);
+ assert.ok(sent.body.text.includes(env.APP_URL+'/?purchase_access=1&order='+order+'#token_hash='));
+ assert.ok(!f.calls.some(c=>c.url.pathname==='/auth/v1/otp'));
+ assert.ok(f.state.order.guest_email_sent_at);
+});
+
+test('código da compra exige o e-mail correspondente ao pedido aprovado',async()=>{
+ const f=fixture({guestCheckout:true,linked:true});
+ Object.assign(f.state.order,{guest_email:'outro@example.com',guest_checkout_key:key,customer_id:null,payment_status:'approved'});
+ await assert.rejects(()=>f.backend.dispatch(req('purchase-access/verify',{code:key,order},{cookie:''})),{status:400});
+ assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('/edb_claim_guest_orders')));
 });
 test('visitante bloqueado enquanto a compra sem conta está desativada',async()=>{
  const f=fixture();

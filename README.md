@@ -39,15 +39,10 @@ O ID `ORD…` é salvo na coluna existente `orders.preference_id`. Esta alteraç
 ### Compra sem conta
 
 1. Aplique `db/guest_checkout.sql` no SQL Editor do projeto Supabase após `db/campaign_offers.sql`.
-2. Configure o SMTP do Supabase Auth e confirme que o **Site URL** é o mesmo domínio de `APP_URL`. Nos modelos **Magic Link** e **Confirm signup**, use um link da loja com `{{ .TokenHash }}` no fragmento. O Supabase pode usar o modelo de cadastro quando o e-mail é novo.
+2. Em **Authentication → URL Configuration** do Supabase, use o domínio público de `APP_URL` como **Site URL**. O fallback de homologação usa os modelos padrão de **Magic Link** e **Confirm sign up** com `{{ .ConfirmationURL }}`. O Supabase redireciona de volta à loja com um código de uso único, trocado por uma sessão no servidor.
+3. Para enviar a confirmação de compra personalizada, [verifique um domínio no Resend](https://resend.com/docs/dashboard/domains/introduction) e configure `RESEND_API_KEY` (permissão de envio) e `EDB_PURCHASE_EMAIL_FROM` (por exemplo, `Edital de Bolso <compras@envios.seudominio.com.br>`) na Vercel. Desative o rastreamento de cliques no domínio de envio para preservar o link de acesso. O e-mail lista principal e adicionais do pedido aprovado, com o total e um link de uso único que abre a biblioteca.
 
-   ```html
-   <p>Use este link para acessar sua conta no Edital de Bolso.</p>
-   <p><a href="{{ .SiteURL }}/?purchase_access=1#token_hash={{ .TokenHash }}">Abrir minha biblioteca</a></p>
-   <p>Os materiais de uma compra ficam disponíveis após a confirmação do pagamento.</p>
-   ```
-
-3. Em `MP_MODE=test` o checkout de visitante fica ativo por padrão. Use `EDB_GUEST_CHECKOUT_ENABLED=false` para pausar essa modalidade. Inicie uma compra sem sessão, selecione um adicional, pague com cartão de teste e confira o link recebido no e-mail informado. A confirmação do link associa os pedidos aprovados à conta que comprovar o controle desse e-mail. Depois de validar a entrega, configure `EDB_GUEST_CHECKOUT_ENABLED=true` para usar o fluxo com `MP_MODE=live`.
+4. Em `MP_MODE=test` o checkout de visitante fica ativo por padrão. Use `EDB_GUEST_CHECKOUT_ENABLED=false` para pausar essa modalidade. Inicie uma compra sem sessão, selecione um adicional, pague com cartão de teste e confira o link recebido no e-mail informado. A confirmação do link associa os pedidos aprovados à conta que comprovar o controle desse e-mail. Depois de validar a entrega, configure `EDB_GUEST_CHECKOUT_ENABLED=true` para usar o fluxo com `MP_MODE=live`.
 
 O webhook envia o link somente após aprovação verificada no Mercado Pago. A tela de retorno permite solicitar um novo envio. Anexos pagos permanecem privados e são acessados pela biblioteca.
 

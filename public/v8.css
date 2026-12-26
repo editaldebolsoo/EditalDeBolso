@@ -109,6 +109,29 @@
 .purchase-admin-options p { margin: 0; }
 .cookie-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+.purchase-receipt {
+  max-width: 610px;
+  margin: clamp(4px, 3vw, 28px) auto 0;
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--orange);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 38px #14253a0d;
+}
+.purchase-receipt h1 { margin: 0 0 12px; font-size: clamp(26px, 5vw, 38px); }
+.purchase-receipt > p { margin: 0; color: #3f5265; line-height: 1.6; }
+.receipt-resend { margin-top: 23px; padding: clamp(13px, 3vw, 20px); border-radius: 10px; background: #f1f5f8; }
+.receipt-resend h2 { margin: 0 0 12px; font-size: 17px; }
+.purchase-receipt > .receipt-form { margin-top: 20px; }
+.receipt-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.receipt-form .btn { min-height: 44px; }
+.receipt-controls label { min-width: 0; }
+.receipt-controls input { width: 100%; }
+.receipt-feedback { margin: 10px 0 0; color: #305043; font-size: 14px; line-height: 1.45; }
+.receipt-feedback:empty { margin: 0; }
+.receipt-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; color: #244968; text-underline-offset: 3px; }
+
 @media(max-width: 730px) {
   .purchase-layout { grid-template-columns: minmax(0, 1fr); }
   .purchase-summary { position: static; }
@@ -118,6 +141,7 @@
   .v8-final-offer { display: none; }
 }
 @media(max-width: 420px) {
+  .receipt-controls { grid-template-columns: minmax(0, 1fr); }
   .purchase-addon { grid-template-columns: auto minmax(0, 1fr); }
   .purchase-addon-price { grid-column: 2; }
 }

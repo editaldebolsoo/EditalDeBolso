@@ -70,24 +70,55 @@ function applyStoreConfig(next){
  }
 }
 
-function purchaseAccessForm(token){
- modal(token
-  ?`<h2>Acesse sua biblioteca</h2><p>Confirme o link enviado para o e-mail da compra.</p><form data-form="purchase-access-verify"><input type="hidden" name="token_hash" value="${esc(token)}"><button class="btn primary" type="submit">Abrir minha biblioteca</button><p class="error-message" role="alert"></p></form>`
-  :'<h2>Acesse sua biblioteca</h2><p>Abra o link de acesso enviado para o e-mail da compra.</p>');
+function purchaseAccessForm({token,code,order}){
+ renderReceipt(`<h1>Acesse sua biblioteca</h1>
+  ${token||code?`<p>Abra sua biblioteca para baixar os PDFs da compra.</p>
+    <form data-form="purchase-access-verify" method="post" class="receipt-form">
+     ${code?`<input type="hidden" name="code" value="${esc(code)}"><input type="hidden" name="order" value="${esc(order)}">`:`<input type="hidden" name="token_hash" value="${esc(token)}">`}
+     <button class="btn primary" type="submit">Abrir minha biblioteca</button>
+     <p class="error-message" role="alert"></p>
+    </form>`:'<p>Este link venceu ou está incompleto. Solicite um novo link de acesso para abrir seus materiais.</p>'}
+  ${order?`<a class="receipt-back" href="/?return=success&amp;guest=1&amp;order=${encodeURIComponent(order)}">Acompanhar meu pedido</a>`:''}`);
 }
 
 function guestReceipt(params){
  const failed=params.get('return')==='failure';
  const order=params.get('order');
- modal(`<h2>${failed?'Pagamento não finalizado':'Acompanhe seu pedido'}</h2>
-  <p>${failed?'Volte ao material para tentar pagar novamente.':'Assim que o Mercado Pago confirmar o pagamento, enviaremos um link para abrir seus PDFs na biblioteca.'}</p>
-  ${!failed&&order?`<form data-form="purchase-access-resend"><input type="hidden" name="order" value="${esc(order)}">${field('E-mail da compra','email','email','','required autocomplete="email" maxlength="254"')}<button class="btn outline" type="submit">Reenviar link de acesso</button><p class="error-message" role="alert"></p></form>`:''}`);
+ renderReceipt(`<h1>${failed?'Pagamento não finalizado':'Acompanhe seu pedido'}</h1>
+  <p>${failed?'Volte aos materiais para tentar pagar novamente.':'O link para baixar seus PDFs chega por e-mail assim que o Mercado Pago confirmar o pagamento.'}</p>
+  ${!failed&&order?`<section class="receipt-resend">
+   <h2>Precisa de outro link?</h2>
+   <form data-form="purchase-access-resend" method="post" class="receipt-form">
+    <input type="hidden" name="order" value="${esc(order)}">
+    <div class="receipt-controls">
+     ${field('E-mail usado na compra','email','email','','required autocomplete="email" maxlength="254"')}
+     <button class="btn outline" type="submit">Reenviar link</button>
+    </div>
+    <p class="receipt-feedback" role="status"></p>
+    <p class="error-message" role="alert"></p>
+   </form>
+  </section>`:''}
+  <a class="receipt-back" href="/">Voltar aos materiais</a>`);
+}
+
+function renderReceipt(content){
+ view('purchase');
+ $('purchase-content').innerHTML=`<div class="purchase-receipt">${content}</div>`;
+ document.title=$('purchase-content').querySelector('h1').textContent+' | Edital de Bolso';
 }
 
 async function init(){
  const params=new URLSearchParams(location.search);
  const purchaseAccess=params.get('purchase_access')==='1';
- const accessToken=purchaseAccess?new URLSearchParams(location.hash.slice(1)).get('token_hash'):null;
+ const guestReturn=params.has('return')&&params.get('guest')==='1';
+ if(purchaseAccess){
+  const token=new URLSearchParams(location.hash.slice(1)).get('token_hash');
+  const code=params.get('code');
+  const order=params.get('order');
+  history.replaceState({},'',order?'/?purchase_access=1&order='+encodeURIComponent(order):'/?purchase_access=1');
+  purchaseAccessForm({token,code,order});
+ }else if(location.hash.includes('access_token='))history.replaceState({},'',location.pathname+location.search);
+ if(guestReturn&&!purchaseAccess)guestReceipt(params);
  const salesRoute=location.pathname.startsWith('/landpages/');
  const productRoute=salesRoute||location.pathname.startsWith('/material/');
  const checkout=productRoute&&!salesRoute&&params.get('view')==='checkout';
@@ -95,7 +126,6 @@ async function init(){
  const id=productRoute?location.pathname.replace(/\/$/,'').slice(-36):null;
  const embedded=JSON.parse($('material-data')?.content.textContent||'null');
  const initial=embedded?.id===id&&Array.isArray(embedded.bumps)===checkout?embedded:null;
- if(purchaseAccess||location.hash.includes('access_token='))history.replaceState({},'',location.pathname+location.search);
  showLegacyCart();
  if(initial&&!checkout)v8.hydrate(initial);
 
@@ -125,10 +155,18 @@ async function init(){
   return;
  }
 
+ if(purchaseAccess){
+  await Promise.allSettled([health,consent]);
+  return;
+ }
  const session=health.then(async()=>{
   me=config.databaseConfigured?await request('me').catch(()=>null):null;
   renderUser();
  });
+ if(guestReturn){
+  await Promise.allSettled([health,session,consent]);
+  return;
+ }
  if(initial&&!checkout){
   void consent.then(()=>v8.event('ViewContent',id));
   await Promise.allSettled([health,session]);
@@ -136,9 +174,7 @@ async function init(){
  }
 
  await Promise.all([health,session,consent,productRoute?null:refreshCatalog()]);
- if(purchaseAccess){
-  purchaseAccessForm(accessToken);
- }else if(recovering){
+ if(recovering){
   modal(`<h2>Nova senha</h2><form data-form="reset"><div class="form-grid">${field('Nova senha','password','password','','required minlength="8" autocomplete="new-password"')}<button type="submit" class="btn primary wide">Alterar senha</button></div><div class="error-message"></div></form>`);
  }else if(location.pathname.replace(/\/$/,'')==='/admin'){
   await go('admin');
@@ -154,8 +190,7 @@ async function init(){
  }else if(['cart','library'].includes(params.get('view'))){
   await go(params.get('view'));
  }else if(params.has('return')){
-  if(params.get('guest')==='1')guestReceipt(params);
-  else{await go('library');toast('Confira o status real do pagamento nos seus pedidos.');}
+  await go('library');toast('Confira o status real do pagamento nos seus pedidos.');
  }else if(params.has('produto')){
   const product=products.find(item=>item.id===params.get('produto'));
   if(product){
@@ -233,8 +268,8 @@ async function submit(f){const form=new FormData(f),d=Object.fromEntries(form),k
   return;
  }
  if(await v9.submit(kind,d,id))return;if(await v8.submit(kind,id,d,form))return;switch(kind){case'admin-login':await request('login',{...d,adminOnly:true});me=await request('me');renderUser();await go('admin');break;case'purchase-account':await purchase.authenticate(d);break;case'purchase-pay':await purchase.pay(d.email);break;
-case'purchase-access-verify':await request('purchase-access/verify',{token_hash:d.token_hash});me=await request('me');renderUser();close();$('dialog-content').replaceChildren();history.replaceState({},'','/');await go('library');break;
-case'purchase-access-resend':{const result=await request('purchase-access/resend',{order:d.order,email:d.email});toast(result.message);break}
+case'purchase-access-verify':await request('purchase-access/verify',d.code?{code:d.code,order:d.order}:{token_hash:d.token_hash});me=await request('me');renderUser();history.replaceState({},'','/');$('purchase-content').replaceChildren();await go('library');break;
+case'purchase-access-resend':{const feedback=f.querySelector('.receipt-feedback');feedback.textContent='';const result=await request('purchase-access/resend',{order:d.order,email:d.email});feedback.textContent=result.message;break}
 case'login':await request('login',d);me=await request('me');renderUser();close();authNext='';if(next)await go(next);else if(page==='purchase')await purchase.refreshAccount();else toast('Você entrou na sua conta.');break;case'signup':{const r=await request('signup',d);modal(`<h2>Confira seu e-mail</h2><p>${esc(r.message)}</p>${btn('Entrar','auth','login')}`);break}case'recover':{const r=await request('recover',d);modal(`<h2>Recuperação de senha</h2><p>${esc(r.message)}</p>`);break}case'reset':await request('reset',{password:d.password,token_hash:new URLSearchParams(location.search).get('token_hash')});history.replaceState({},'',location.pathname);auth();toast('Senha alterada.');break;case'product':{const saved=await request('admin/product',{id:id||undefined,name:d.name,org:d.org,kind:d.kind,description:d.description,exam_role:d.exam_role,exam_board:d.exam_board,exam_stage:d.exam_stage,question_count:d.question_count?Number(d.question_count):null,includes_text:d.includes_text,price_cents:Math.round(Number(d.price)*100),active:d.active==='on'});close();await Promise.all([refreshCatalog(),loadAdmin()]);toast('Produto salvo.');if(!id&&saved?.id)await act('upload',saved.id);break}case'upload':{const file=form.get('file');if(!file||!file.size||file.size>52428800||!file.name.toLowerCase().endsWith('.pdf'))throw Error('Selecione um PDF de até 50 MB.');if(new TextDecoder().decode(await file.slice(0,5).arrayBuffer())!=='%PDF-')throw Error('Arquivo PDF inválido.');const signed=await request('admin/upload-url',{product:id,name:file.name,size:file.size});const u=new URL(signed.url);if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error('Link de upload inválido.');const r=await fetch(u.href,{method:'PUT',headers:{'Content-Type':'application/pdf','x-upsert':'false'},body:file});if(!r.ok)throw Error('Falha no upload. Tente novamente.');await request('admin/upload-finish',{product:id,name:file.name,path:signed.path,replaces:d.replaces||undefined});close();await loadAdmin();toast('PDF anexado. Você já pode publicar o material ou anexar outro arquivo.');break}case'access':await request('admin/order-access',{order:id,override:d.override,reason:d.reason});close();await loadAdmin();toast('Acesso atualizado.');break;case'direct':await request('admin/direct-grant',{email:d.email,product:d.product,active:d.active==='true',reason:d.reason});close();await loadAdmin();toast('Acesso atualizado.');break;case'payment-lookup':{const r=await request('admin/payment-lookup',d);await loadAdmin();toast(r.ignored?'Pedido não vinculado à loja.':'Pagamento conciliado.');break}}}
 document.addEventListener('click',e=>{const f=e.target.closest('[data-v93-state]');if(f){v9.filter(f.dataset.v93State);return}const b=e.target.closest('[data-mobile-menu]');if(!b)return;const shell=b.closest('.v9-shell');if(!shell)return;const open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));shell.classList.toggle('v92-menu-open',open)});document.addEventListener('keydown',e=>{if(e.key==='Escape'){const b=document.querySelector('[data-mobile-menu][aria-expanded="true"]');if(b){b.setAttribute('aria-expanded','false');b.closest('.v9-shell').classList.remove('v92-menu-open');b.focus()}}});document.addEventListener('click',async e=>{const t=e.target.closest('[data-act],[data-page]');if(!t||t.disabled||busy)return;busy=true;t.disabled=true;try{if(t.dataset.page)await go(t.dataset.page);else await act(t.dataset.act,t.dataset.id||'')}catch(e){toast(e.message)}finally{t.disabled=false;busy=false}});document.addEventListener('submit',async e=>{const f=e.target;if(!f.matches('form[data-form]'))return;e.preventDefault();if(busy)return;busy=true;const b=f.querySelector('[type=submit]'),m=f.querySelector('.error-message');b.disabled=true;if(m)m.textContent='';try{await submit(f)}catch(e){if(m)m.textContent=e.message;toast(e.message)}finally{b.disabled=false;busy=false}});document.addEventListener('input',e=>{if(e.target.id==='search')renderCatalog();if(e.target.id==='org-filter-search')renderContests();if(e.target.id==='order-search')renderOrders();if(e.target.id==='v9-product-search')v9.filter()});document.addEventListener('change',e=>{if(e.target.id==='v9-product-status')v9.filter();if(e.target.matches('[data-v9-publish-select]'))v9.selectPublication(e.target);if(e.target.id==='v93-publish-all')v9.selectAllPublication(e.target.checked)});const orgPicker=$('org-filter-picker');
 orgPicker.addEventListener('toggle',()=>{if(orgPicker.open)$('org-filter-search').focus()});
