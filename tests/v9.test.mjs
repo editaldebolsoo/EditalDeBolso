@@ -71,3 +71,32 @@ test('publicação em massa deixa a navegação livre durante o pedido', {timeou
   delete globalThis.confirm;
  }
 });
+test('selecionar todos marca os rascunhos visíveis e acompanha seleção parcial',()=>{
+ const all={};
+ const publish={};
+ const drafts=[{value:user,checked:false},{value:session,checked:false}];
+ globalThis.document={
+  getElementById:id=>({'v93-publish-all':all,'v93-publish-selected':publish})[id],
+  querySelectorAll:selector=>{
+   assert.equal(selector,'.v93-product:not([hidden]) [data-v9-publish-select]');
+   return drafts;
+  }
+ };
+ try{
+  const ui=createAdmin({});
+  drafts[0].checked=true;
+  ui.selectPublication(drafts[0]);
+  assert.equal(all.indeterminate,true);
+  assert.equal(all.checked,false);
+  ui.selectAllPublication(true);
+  assert.deepEqual(drafts.map(item=>item.checked),[true,true]);
+  assert.equal(all.indeterminate,false);
+  assert.equal(all.checked,true);
+  assert.equal(publish.textContent,'Publicar selecionados (2)');
+  ui.selectAllPublication(false);
+  assert.deepEqual(drafts.map(item=>item.checked),[false,false]);
+  assert.equal(publish.disabled,true);
+ }finally{
+  delete globalThis.document;
+ }
+});
