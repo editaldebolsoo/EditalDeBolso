@@ -1,3 +1,6 @@
+import {campaignImages,campaignPage} from './campanha.mjs';
+import {setupSales} from './campanha-ui.mjs';
+import {landingEditor,parseLanding} from './campanha-editor.mjs';
 import {createBrowserMarketing} from './pixel.mjs';
 // UI V8 — no dependency, no trackers on administrative screens.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,7 +20,6 @@ export function marketingPath(p){return productPath(p).replace('/material/','/la
 export function buildCampaign(origin,p,values){const url=new URL(marketingPath(p),origin);for(const [k,v] of Object.entries(cleanUTM(values)))url.searchParams.set(k,v);return url.href}
 const button=(label,act,id='',style='outline')=>'<button class="btn '+style+' small" type="button" data-act="'+esc(act)+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
 const input=(label,name,value='',type='text',extra='')=>'<label class="field">'+esc(label)+'<input name="'+esc(name)+'" value="'+esc(value)+'" type="'+type+'" '+extra+'></label>';
-const area=(label,name,value='')=>'<label class="field wide">'+esc(label)+'<textarea name="'+esc(name)+'" rows="3">'+esc(value)+'</textarea></label>';
 const error='<div class="error-message" role="alert"></div>';
 const select=(label,name,opts,value)=>'<label class="field">'+esc(label)+'<select name="'+esc(name)+'">'+opts.map(([v,t])=>'<option value="'+esc(v)+'" '+(v===value?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
 function rows(head,items){return '<div class="v8-table"><table><thead><tr>'+head.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+items.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(items.length?'':'<p class="sub">Sem dados no período.</p>')+'</div>'}
@@ -60,7 +62,7 @@ async function preparePreview(file,kind){
  }
 }
 export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'?view=checkout'){
- const l=p.landing||{},assets=p.assets||[],cover=assets.find(a=>a.kind==='cover'),gallery=assets.filter(a=>a.kind==='gallery'),samples=assets.filter(a=>a.kind==='sample'),title=l.commercial_title||p.name;
+ const l=p.landing||{}, {cover,gallery,samples}=campaignImages(p),title=l.commercial_title||p.name;
  const href=a=>'/api/preview?product='+encodeURIComponent(p.id)+'&asset='+encodeURIComponent(a.id)+(draft?'&draft=1':'');
  const buy=draft?'<p class="notice">Prévia de rascunho — compra indisponível.</p>':(config.paymentsEnabled?'<a class="btn primary" href="'+esc(purchaseUrl)+'">Comprar material <span aria-hidden="true">→</span></a>':'<a class="btn outline" data-landing-contact href="mailto:'+esc(config.seller?.email||'contato@zonadev.com.br')+'">Consultar disponibilidade</a>');
  const stats=[[p.question_count,'questões'],[l.page_count,'páginas'],[p.file_count??p.materials?.length,'arquivos']].filter(([v])=>Number(v)>0);
@@ -97,251 +99,9 @@ export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)
  section('Perguntas frequentes',faq.map(x=>'<details><summary>'+esc(x.q)+'</summary><p>'+esc(x.a)+'</p></details>').join('')+'<details><summary>Como recebo o material?</summary><p>Entre na conta usada na compra e abra Minha biblioteca após a confirmação do pagamento.</p></details><details><summary>Como falar com a equipe?</summary><p data-landing-support-email>'+esc(config.seller?.email||'contato@zonadev.com.br')+'</p></details>')+
  (!draft?'<section class="v8-final-offer"><div><h2>'+esc(title)+'</h2><p>Entrega digital em PDF</p></div><div><strong>'+cash(p.price_cents)+'</strong>'+buy+'</div></section><div class="v8-mobile-buy"><div><small>Pagamento único</small><strong>'+cash(p.price_cents)+'</strong></div>'+buy+'</div>':'')+'</div>'
 }
-function studyBoard(p,modules,facts){
- const custom=p.landing?.sales_cards;
- const cards=custom?.length?custom:modules.length>=4&&modules.slice(0,4).every(item=>item.description&&item.description.length<=130)?modules.slice(0,4):[
-  {title:'Material',description:materialKinds[p.kind]||'Material de estudo'},
-  {title:'Formato',description:'Arquivos digitais em PDF'},
-  {title:'Conteúdo',description:modules[0]?.title||p.name},
-  {title:'Acesso',description:'Na sua biblioteca digital'}
- ];
- return `<div class="edb-sales-art" aria-label="Resumo do material">
-   <div class="edb-sales-bar">${esc(p.org||'Edital de Bolso')}</div>
-   <h2>${esc(p.name)}</h2>
-   <div class="edb-sales-highlight">${facts.join(' · ')||'Material digital em PDF'}</div>
-   <div class="edb-sales-cards">${cards.map(card=>`<div><strong>${esc(card.title)}</strong>${card.description?esc(card.description):''}</div>`).join('')}</div>
-  </div>`;
-}
 export function salesMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'?view=checkout'){
- const l=p.landing||{},title=l.sales_headline||l.commercial_title||p.name,assets=p.assets||[];
- const cover=assets.find(asset=>asset.kind==='cover');
- const samples=assets.filter(asset=>asset.kind==='sample');
- const gallery=assets.filter(asset=>asset.kind==='gallery').sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR',{numeric:true}));
- const samplePages=gallery.filter(asset=>asset.name.startsWith('Amostra · '));
- const comparisonAsset=l.sales_compare?.body?gallery.find(asset=>asset.id===l.sales_compare.asset):null;
- const contents=String(p.includes_text||'').split('\n').map(line=>line.trim()).filter(Boolean);
- const modules=Array.isArray(l.sales_modules)&&l.sales_modules.length?l.sales_modules:contents.map(title=>({title}));
- const story=typeof l.sales_body==='string'?l.sales_body.split(/\n\s*\n/).filter(Boolean):[];
- const benefits=Array.isArray(l.benefits)?l.benefits:[];
- const audience=Array.isArray(l.sales_audience)?l.sales_audience:[];
- const faq=Array.isArray(l.faq)?l.faq:[];
- const scope=[p.org,materialKinds[p.kind],p.exam_role].filter(Boolean).join(' · ');
- const count=p.file_count??p.materials?.filter(file=>!file.retired_at).length;
- const facts=[[count,'PDF','PDFs'],[l.page_count,'página','páginas'],[p.question_count,'questão','questões']].filter(([n])=>Number(n)>0);
- const factLabels=facts.map(([n,one,many])=>esc(n)+' '+(Number(n)===1?one:many));
- const assetUrl=asset=>'/api/preview?product='+encodeURIComponent(p.id)+'&asset='+encodeURIComponent(asset.id)+(draft?'&draft=1':'');
- const canBuy=!draft&&config.paymentsEnabled&&count>0;
- const buy=(label='Comprar material')=>canBuy?`<a class="edb-sales-buy" href="${esc(purchaseUrl)}">${label}<span aria-hidden="true">→</span></a>`:'';
- const status=draft?'Prévia do anúncio':canBuy?'Pagamento único · Entrega digital':'Pagamento indisponível no momento';
- const sampleLink=asset=>`<a class="edb-sales-sample" data-v8-sample="${esc(p.id)}" target="_blank" rel="noopener" href="${esc(assetUrl(asset))}">Abrir amostra grátis <span aria-hidden="true">↗</span></a>`;
- const hasSamples=gallery.length>0||samples.length>0;
- const extras=canBuy?(p.bumps||[]):[];
- const sections=[
-  ['context',story.length||benefits.length,'Como usar no seu estudo'],
-  ['samples',hasSamples,'Veja o material por dentro'],
-  ['compare',comparisonAsset||gallery.length>1,comparisonAsset?'O mesmo assunto em dois formatos':'Compare duas amostras'],
-  ['demo',l.demo,'Experimente uma questão'],
-  ['contents',modules.length||l.syllabus?.length,'O que está no material'],
-  ['audience',audience.length,'Para quem é este material?'],
-  ['extras',extras.length,'Adicionais opcionais no checkout'],
-  ['offer',true,p.name],
-  ['delivery',true,'Da compra ao primeiro PDF'],
-  ['support',true,'Compra e atendimento'],
-  ['faq',true,'Perguntas frequentes']
- ].filter(([,enabled])=>enabled);
- function sectionTitle(key){
-  const index=sections.findIndex(([name])=>name===key);
-  return `<h2${key==='offer'?' id="oferta-titulo"':''}>${String(index+1).padStart(2,'0')}. ${esc(sections[index][2])}</h2>`;
- }
- const contentsBlock=modules.length?`<section id="conteudo" class="edb-sales-band edb-sales-contents"><div class="wrap edb-sales-block">
-   ${sectionTitle('contents')}
-   <ul class="edb-sales-content">${modules.map(item=>`<li><h3>${esc(item.title)}</h3>${item.description?`<p>${esc(item.description)}</p>`:''}</li>`).join('')}</ul>
-   ${l.syllabus?.length?`<details class="edb-sales-syllabus"><summary>Ver conteúdo programático</summary>${list(l.syllabus)}</details>`:''}
-  </div></section>`:'';
- const sampleBlock=hasSamples?`<section id="amostras" class="edb-sales-band edb-sales-samples"><div class="wrap edb-sales-block">
-   <div class="edb-sales-section-head">
-    <div>${sectionTitle('samples')}${gallery.length?'<p>Abra uma das imagens para ampliar.</p>':''}</div>
-    ${gallery.length>1?`<div class="edb-sales-gallery-controls">
-     <button type="button" data-sales-slide="-1" aria-controls="edb-sales-gallery" aria-label="Amostras anteriores">←</button>
-     <button type="button" data-sales-play aria-controls="edb-sales-gallery">Reproduzir</button>
-     <button type="button" data-sales-slide="1" aria-controls="edb-sales-gallery" aria-label="Próximas amostras">→</button>
-    </div>`:''}
-   </div>
-   ${gallery.length?`<ul id="edb-sales-gallery" class="edb-sales-gallery" tabindex="0" aria-label="Amostras do material">${gallery.map(asset=>`<li><a data-v8-sample="${esc(p.id)}" href="${esc(assetUrl(asset))}" target="_blank" rel="noopener"><img src="${esc(assetUrl(asset))}" alt="" loading="lazy" decoding="async"><span>${esc(asset.name.replace(/\.(?:jpe?g|png|webp)$/i,''))} <span aria-hidden="true">↗</span></span></a></li>`).join('')}</ul>`:''}
-   ${samples.length?`<div class="edb-sales-sample-links">${samples.map(sampleLink).join('')}</div>`:''}
-  </div></section>`:'';
- const delivery=config.guestCheckout?'Após a aprovação, enviamos o link da biblioteca ao e-mail da compra.':'Após a aprovação, abra Minha biblioteca usando a conta da compra.';
- const comparePages=samplePages.length>=2?samplePages.slice(0,2):gallery.slice(0,2);
- const comparison=comparisonAsset||comparePages.length>1?`<section class="edb-sales-band">
-   ${sectionTitle('compare')}
-   <div class="edb-sales-compare edb-sales-panel">
-    <div class="edb-sales-compare-labels">${comparisonAsset?'<span>Texto</span><span>Resumo visual</span>':comparePages.map(item=>`<span>${esc(item.name.replace(/^Amostra · |\.(?:jpe?g|png|webp)$/gi,''))}</span>`).join('')}</div>
-    <div class="edb-sales-compare-stage">
-     ${comparisonAsset?`<div class="edb-sales-compare-text"><p>${esc(l.sales_compare.body)}</p></div><img src="${esc(assetUrl(comparisonAsset))}" alt="${esc(comparisonAsset.name)}" loading="lazy" decoding="async">`:comparePages.map(asset=>`<img src="${esc(assetUrl(asset))}" alt="${esc(asset.name)}" loading="lazy" decoding="async">`).join('')}
-     <input type="range" min="0" max="100" value="50" data-sales-compare aria-label="Ajustar a divisão entre as amostras">
-    </div>
-    <p>Arraste a linha para ver cada página completa.</p>
-   </div>
-  </section>`:'';
- const demo=l.demo;
- const exercise=demo?`<section class="edb-sales-band">${sectionTitle('demo')}
-  <form class="v8-question edb-sales-panel" data-v8-question>
-   <p>${esc(demo.question)}</p><fieldset><legend>Marque uma alternativa</legend>
-    ${demo.options.map((option,i)=>`<label><input type="radio" name="answer" value="${i}" required> <span>${String.fromCharCode(65+i)}. ${esc(option)}</span></label>`).join('')}
-   </fieldset>
-   <button class="btn dark" type="submit">Conferir resposta</button>
-   <div class="v8-answer" role="status"></div>
-  </form>
- </section>`:'';
- return `<article class="edb-sales">
- <div class="edb-sales-top">
-  <a class="edb-sales-logo" href="/"><span aria-hidden="true">EB</span><span>Edital de Bolso<small>Materiais digitais para concursos</small></span></a>
-  <nav aria-label="Navegação do material"><a href="#material">Material</a><a href="#oferta">Oferta</a></nav>
- </div>
- <div class="edb-sales-body">
- <section id="material" class="edb-sales-hero">
-  <div class="wrap edb-sales-grid">
-   <div class="edb-sales-heading">
-    ${scope?`<p class="edb-sales-label">${esc(scope)}</p>`:''}
-    <h1>${esc(title)}</h1>
-   </div>
-   ${cover?`<figure class="edb-sales-folio">
-    ${samplePages.slice(0,2).map(asset=>`<img class="edb-sales-folio-page" src="${esc(assetUrl(asset))}" alt="" decoding="async" fetchpriority="low">`).join('')}
-    <img class="edb-sales-folio-cover" src="${esc(assetUrl(cover))}" alt="Capa de ${esc(p.name)}" width="330" height="440" decoding="async" fetchpriority="high">
-   </figure>`:`<div class="edb-sales-folio-placeholder">${studyBoard(p,modules,factLabels)}</div>`}
-   <div class="edb-sales-copy">
-    <p class="edb-sales-lead">${esc(l.sales_intro||p.description)}</p>
-    <div class="edb-sales-hero-actions">${buy()}${hasSamples?'<a class="edb-sales-sample" href="#amostras">Ver amostras ↓</a>':modules.length?'<a class="edb-sales-sample" href="#conteudo">Ver conteúdo ↓</a>':''}</div>
-    <p class="edb-sales-note">${canBuy?cash(p.price_cents)+' · ':''}${esc(status)}</p>
-   </div>
-  </div>
- </section>
- ${story.length||benefits.length?`<section class="edb-sales-band"><div class="wrap edb-sales-block edb-sales-context">
-   ${sectionTitle('context')}
-   <div class="edb-sales-columns">
-    ${story.length?`<div class="edb-sales-panel">${story.map(paragraph=>`<p>${esc(paragraph)}</p>`).join('')}</div>`:''}
-    ${benefits.length?`<ul class="edb-sales-checks edb-sales-panel">${benefits.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:''}
-   </div>
-  </div></section>`:''}
- ${sampleBlock}
- ${cover?`<section class="edb-sales-band edb-sales-study" aria-label="Destaques dos estudos">
-   ${studyBoard(p,modules,factLabels)}
-   <div><h2>Conteúdo por assunto</h2><p>${esc(p.description||l.sales_intro||p.name)}</p>
-    ${modules.length||l.syllabus?.length?'<a class="edb-sales-sample" href="#conteudo">Ver o conteúdo completo ↓</a>':''}
-   </div>
-  </section>`:''}
- ${comparison}${exercise}${contentsBlock}
- ${!modules.length&&l.syllabus?.length?`<section id="conteudo" class="edb-sales-band"><div class="wrap edb-sales-block">${sectionTitle('contents')}${list(l.syllabus)}</div></section>`:''}
- ${audience.length?`<section class="edb-sales-band edb-sales-audience"><div class="wrap edb-sales-block edb-sales-context">
-   ${sectionTitle('audience')}<ul class="edb-sales-audience-list">${audience.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>
-  </div></section>`:''}
- ${extras.length?`<section class="edb-sales-band edb-sales-extras">
-   ${sectionTitle('extras')}
-   <p>Se quiser, acrescente ao pedido na próxima etapa. Cada adicional tem preço separado.</p>
-   <ul>${extras.map(item=>`<li class="edb-sales-panel">
-    ${item.cover_url?`<img src="${esc(item.cover_url)}" alt="" width="88" height="110" loading="lazy" decoding="async">`:''}
-    <div><h3>${esc(item.name)}</h3><p>${esc(item.description)}</p></div><strong>+ ${cash(item.price_cents)}</strong>
-   </li>`).join('')}</ul>
-  </section>`:''}
- ${l.sales_exam_date?`<div class="edb-sales-countdown" data-exam-date="${esc(l.sales_exam_date)}" hidden></div>`:''}
- <section id="oferta" class="edb-sales-band edb-sales-offer-band" aria-labelledby="oferta-titulo">
-  <div class="wrap">
-   ${sectionTitle('offer')}
-   <div class="edb-sales-offer edb-sales-panel">
-    ${cover?`<img class="edb-sales-offer-cover" src="${esc(assetUrl(cover))}" alt="Capa de ${esc(p.name)}" loading="lazy" decoding="async">`:''}
-    <div class="edb-sales-offer-copy">
-     <p>Material digital disponível na sua biblioteca após o pagamento.</p>
-     ${modules.length?`<ul class="edb-sales-order-items">${modules.map(item=>`<li>${esc(item.title)}</li>`).join('')}</ul>`:''}
-    </div>
-    <div class="edb-sales-offer-price">
-     <small>Pagamento único</small><strong>${cash(p.price_cents)}</strong>
-     ${factLabels.length?`<p>${factLabels.join(' · ')}</p>`:''}
-     ${buy('Ir para o checkout')||`<p class="edb-sales-note">${esc(status)}</p>`}
-    </div>
-   </div>
-  </div>
- </section>
- <section class="edb-sales-band edb-sales-delivery"><div class="wrap edb-sales-block">
-   ${sectionTitle('delivery')}
-   <ol class="edb-sales-steps">
-    <li><h3>${config.guestCheckout?'Informe seu e-mail':'Entre na sua conta'}</h3><p>${config.guestCheckout?'Use o endereço em que deseja receber o acesso.':'Use a conta em que deseja acessar o material.'}</p></li>
-    <li><h3>Pague pelo Mercado Pago</h3><p>Revise os itens e o total no checkout antes de pagar.</p></li>
-    <li><h3>Abra a biblioteca</h3><p>${delivery}</p></li>
-   </ol>
-  </div></section>
- <section class="edb-sales-band edb-sales-support">
-   ${sectionTitle('support')}
-   <div class="edb-sales-panel">
-    <h3>Precisa de ajuda com seu pedido?</h3>
-    <p>Se tiver dificuldade com o acesso ou precisar solicitar um reembolso, escreva para <span data-landing-support-email>${esc(config.seller?.email||'contato@zonadev.com.br')}</span>. Informe o número do pedido para facilitar o atendimento.</p>
-    ${config.seller?.policy&&/^https:\/\//i.test(config.seller.policy)?`<a class="edb-sales-sample" href="${esc(config.seller.policy)}">Consultar a política da loja</a>`:''}
-   </div>
- </section>
- <section class="edb-sales-band edb-sales-faq"><div class="wrap edb-sales-block edb-sales-faq-grid">
-   ${sectionTitle('faq')}
-   <div>
-    ${faq.map(item=>`<details><summary>${esc(item.q)}</summary><p>${esc(item.a)}</p></details>`).join('')}
-    <details><summary>Onde encontro meus PDFs?</summary><p>${delivery}</p></details>
-   </div>
-  </div></section>
- ${canBuy?`<div class="edb-sales-closeout"><div class="wrap"><div><h2>${esc(p.name)}</h2><p>${cash(p.price_cents)} · Pagamento único</p></div>${buy()}</div></div>`:''}
- <a class="edb-sales-back" href="#material">Voltar ao topo ↑</a>
- </div>
- ${canBuy?`<div class="edb-sales-sticky"><strong>${cash(p.price_cents)}</strong>${buy()}</div>`:''}
-</article>`;
+ return campaignPage({p,config,draft,purchaseUrl,esc,cash,kind:materialKinds[p.kind]});
 }
-
-function setupSales(root){
- const deadline=root.querySelector('[data-exam-date]');
- if(deadline){
-  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
-  const days=Math.round((Date.parse(deadline.dataset.examDate)-Date.parse(today))/86400000);
-  if(days>=0){
-   deadline.textContent=days===0?'A prova é hoje.':days===1?'A prova é amanhã.':'Faltam '+days+' dias para a prova de '+deadline.dataset.examDate.split('-').reverse().join('/')+'.';
-   deadline.hidden=false;
-  }
- }
- const gallery=root.querySelector('#edb-sales-gallery');
- const play=root.querySelector('[data-sales-play]');
- if(!gallery||!play)return ()=>{};
- let timer;
- function advance(direction){
-  const max=gallery.scrollWidth-gallery.clientWidth;
-  const step=gallery.children[1].offsetLeft-gallery.children[0].offsetLeft;
-  const atEnd=gallery.scrollLeft>=max-2;
-  const next=direction>0&&atEnd?0:direction<0&&gallery.scrollLeft<=2?max:gallery.scrollLeft+direction*step;
-  gallery.scrollTo({left:next});
- }
- function pause(){
-  clearInterval(timer);
-  timer=undefined;
-  play.textContent='Reproduzir';
- }
- function start(){
-  if(timer)return;
-  play.textContent='Pausar';
-  timer=setInterval(()=>{if(!document.hidden)advance(1)},5000);
- }
- const controls=play.parentElement;
- const resize=new ResizeObserver(()=>{
-  controls.hidden=gallery.scrollWidth<=gallery.clientWidth+1;
-  if(controls.hidden)pause();
- });
- resize.observe(gallery);
- const visibility=new IntersectionObserver(([entry])=>{
-  if(!entry.isIntersecting){pause();return}
-  if(!controls.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)start();
- });
- visibility.observe(gallery);
- play.onclick=()=>timer?pause():start();
- for(const arrow of controls.querySelectorAll('[data-sales-slide]')){
-  arrow.onclick=()=>{pause();advance(Number(arrow.dataset.salesSlide))};
- }
- gallery.addEventListener('focusin',pause);
- gallery.addEventListener('pointerdown',pause);
- return ()=>{pause();resize.disconnect();visibility.disconnect()};
-}
-
 export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getProducts,reloadAdmin}){
  let releaseSales=()=>{};
  function bindSales(){releaseSales();releaseSales=setupSales(root())}
@@ -412,10 +172,70 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   for(const id of selected)if(!choices.some(item=>item.id===id))options.push([id,'Material indisponível']);
   return '<fieldset class="wide purchase-admin-options"><legend>Adicionais da compra</legend><p class="sub">Até três materiais da loja, oferecidos pelo preço do catálogo.</p>'+[0,1,2].map(index=>select('Adicional '+(index+1),'bump_product',options,selected[index]||'')).join('')+'</fieldset>';
  }
- function editLanding(id){const p=adminProduct(id),l=p.landing||{},d=l.demo||{};modal('<h2>Apresentação comercial</h2><p class="sub">'+esc(p.name)+' · configure o conteúdo da landing de vendas e a apresentação do material.</p><form data-form="v8-landing" data-id="'+esc(id)+'"><div class="form-grid">'+input('Título da landing','sales_headline',l.sales_headline,'text','maxlength="180"')+area('Texto de abertura da landing','sales_intro',l.sales_intro)+area('Mais sobre o material (separe os parágrafos com uma linha em branco)','sales_body',l.sales_body)+area('Para quem é o material (um item por linha)','sales_audience',(l.sales_audience||[]).join('\n'))+area('O que você recebe (título | descrição por linha)','sales_modules',(l.sales_modules||[]).map(item=>item.title+' | '+item.description).join('\n'))+area('Quadro de estudo (até 4 linhas, título | texto). Vazio usa os dados do material.','sales_cards',(l.sales_cards||[]).map(item=>item.title+' | '+item.description).join('\n'))+input('Data da prova (opcional)','sales_exam_date',l.sales_exam_date,'date')+select('Imagem para comparar com o texto','sales_compare_asset',[['','Escolha uma amostra'],...(p.edb_preview_assets||[]).filter(asset=>asset.kind==='gallery').map(asset=>[asset.id,asset.name])],l.sales_compare?.asset)+area('Texto do mesmo assunto para o comparador','sales_compare_body',l.sales_compare?.body)+input('Título comercial','commercial_title',l.commercial_title,'text','maxlength="180"')+input('Quantidade de páginas','page_count',l.page_count,'number','min="1" max="10000"')+input('Descrição SEO','seo_description',l.seo_description,'text','maxlength="160"')+area('Conteúdo programático (um item por linha)','syllabus',(l.syllabus||[]).join('\n'))+area('Diferenciais (um item por linha)','benefits',(l.benefits||[]).join('\n'))+area('FAQ (pergunta | resposta por linha)','faq',(l.faq||[]).map(x=>x.q+' | '+x.a).join('\n'))+area('Questão demonstrativa','question',d.question)+area('Alternativas (uma por linha, de 2 a 5)','options',(d.options||[]).join('\n'))+input('Alternativa correta (1 a 5)','correct',Number.isInteger(d.correct)?d.correct+1:'','number','min="1" max="5"')+area('Resolução comentada','explanation',d.explanation)+bumpFields(p)+'<button type="submit" class="btn primary wide">Salvar apresentação</button></div>'+error+'</form>')}
- function assets(id){const p=adminProduct(id),a=p.edb_preview_assets||[];modal('<h2>Capa e amostras gratuitas</h2><p class="notice">Não envie o PDF vendido aqui. Estes arquivos ficam acessíveis na landing publicada.</p>'+a.map(x=>'<div class="row spread v8-asset"><a href="/api/preview?product='+esc(id)+'&asset='+esc(x.id)+'&draft=1" target="_blank" rel="noopener">'+esc(x.kind+' · '+x.name)+'</a>'+button('Remover','v8-remove-asset',id+'|'+x.id)+'</div>').join('')+'<form data-form="v8-asset" data-id="'+esc(id)+'"><div class="form-grid">'+select('Tipo de arquivo','kind',[['cover','Capa'],['gallery','Página da galeria'],['sample','Amostra gratuita']],'gallery')+'<label class="field wide">Arquivo JPG, PNG, WebP ou amostra PDF (até 10 MB)<input type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required></label><button type="submit" class="btn primary wide">Anexar</button></div>'+error+'</form>')}
+ function editLanding(id){
+  const product=adminProduct(id);
+  modal(landingEditor(product,bumpFields(product)));
+ }
+ function assets(id){
+  const a=adminProduct(id).edb_preview_assets||[];
+  modal(`<h2>Capa e amostras gratuitas</h2>
+   <p class="notice">Estes arquivos ficam públicos. Envie apenas a capa, as imagens da apresentação e as amostras gratuitas. Guarde os PDFs vendidos em Arquivos do material.</p>
+   <form data-form="v8-asset" data-id="${esc(id)}"><div class="form-grid">
+    ${select('Tipo de arquivo','kind',[['cover','Capa'],['gallery','Página da galeria'],['sample','Amostra gratuita']],'gallery')}
+    <label class="field wide">JPG, PNG, WebP ou amostra PDF (até 10 MB por arquivo)
+      <input type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple required>
+    </label>
+    <p class="sub wide">Selecione várias páginas de uma vez. Numere os arquivos para ordenar a galeria e escolha as imagens de cada seção em Apresentação. ${a.length} de 60 arquivos.</p>
+    <button type="submit" class="btn primary wide">Anexar</button>
+   </div>${error}</form>
+   ${a.map(x=>`<div class="row spread v8-asset">
+    <a href="/api/preview?product=${esc(id)}&amp;asset=${esc(x.id)}&amp;draft=1" target="_blank" rel="noopener">${esc(x.kind+' · '+x.name)}</a>
+    ${button('Remover','v8-remove-asset',id+'|'+x.id)}
+   </div>`).join('')}`);
+ }
+ async function uploadPreview(id,kind,original){
+  const file=await preparePreview(original,kind);
+  const payload={product:id,kind,mime:file.type,name:original.name,size:file.size};
+  const signed=await request('admin/preview-upload',payload);
+  const u=new URL(signed.url);
+  if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error('URL de upload inválida.');
+  const r=await fetch(u.href,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
+  if(!r.ok)throw Error('Falha no envio.');
+  await request('admin/preview-finish',{...payload,path:signed.path});
+ }
  async function campaign(id){const p=adminProduct(id),d=await request('marketing/admin/pixel?product='+encodeURIComponent(id));modal('<h2>Marketing e campanhas</h2><p class="sub">'+esc(p.name)+' · '+(d.enabled?'Marketing habilitado no servidor':'Rastreamento publicitário desativado no servidor')+'</p><form data-form="v8-pixel" data-id="'+esc(id)+'"><div class="form-grid">'+select('Configuração do pixel','mode',[['default','Pixel padrão'],['custom','Pixel autorizado'],['disabled','Desativar rastreamento']],d.mode)+select('Pixel personalizado','pixel',[['','Nenhum'],...d.allowed.map(x=>[x,x])],d.pixel_id||'')+'<button type="submit" class="btn dark wide">Salvar pixel</button></div>'+error+'</form><hr><h3>Link do criativo para este material</h3><p class="sub">Use um identificador por criativo. O material desta página será o principal da oferta. Use letras, números, hífen, ponto e sublinhado.</p><form data-form="v8-campaign" data-id="'+esc(id)+'"><div class="form-grid">'+keys.map(k=>input(campaignFields[k],k,'','text','maxlength="120" '+(['utm_campaign','utm_content'].includes(k)?'required':''))).join('')+'<button type="submit" class="btn primary wide">Gerar link</button></div>'+error+'</form><label class="field">Link para divulgação<input id="v8-campaign-link" readonly value="'+esc(buildCampaign(location.origin,p,{}))+'"></label>'+button('Copiar link','v8-copy-campaign'))}
- function preview(id){const p=adminProduct(id);active={...p,assets:p.edb_preview_assets||[]};draft=true;close();view('landing');root().innerHTML='<div class="wrap row">'+button('Voltar ao painel','refresh-admin')+'<span class="notice">Prévia administrativa</span></div>'+salesMarkup(active,getConfig(),true);bindSales()}
+ function preview(id,form){
+  const p=adminProduct(id);
+  const landing=form?parseLanding(new FormData(form)):p.landing;
+  const product={...p,landing,assets:p.edb_preview_assets||[]};
+  const markup=salesMarkup(product,getConfig(),true);
+  const bar=document.createElement('div');
+  bar.className='campaign-preview-bar';
+  if(form){
+   // Guarde o formulário em memória mesmo ao abrir uma amostra ampliada na prévia.
+   const dialog=form.closest('dialog'),content=document.getElementById('dialog-content');
+   const editor=content.firstElementChild,scroll=dialog.scrollTop;
+   bar.innerHTML='<button type="button" class="btn outline small">Voltar à edição</button><span>Prévia sem salvar</span>';
+   bar.firstElementChild.onclick=()=>{
+    releaseSales();active=null;draft=false;
+    root().replaceChildren();view('admin');
+    content.replaceChildren(editor);
+    dialog.showModal();dialog.scrollTop=scroll;
+   };
+  }else{
+   bar.innerHTML=button('Voltar ao painel','refresh-admin')+'<span>Prévia administrativa</span>';
+  }
+  active=product;draft=true;close();view('landing');
+  root().innerHTML=markup;
+  root().prepend(bar);
+  bindSales();
+  root().querySelector('.edb-sales').addEventListener('click',e=>{
+   const link=e.target.closest('a[href^="#"]');
+   if(!link)return;
+   e.preventDefault();
+   root().querySelector(link.hash)?.scrollIntoView();
+  });
+ }
  function dashboardHtml(){const ps=getAdmin()?.products||[],now=new Date(),start=new Date(Date.now()-6*86400000);const iso=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Maceio',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);return '<div class="panel v8-report"><h3>Inteligência comercial</h3><p class="sub">Análise consentida e números financeiros independentes. Sessões observadas não são pessoas únicas nem um funil sequencial.</p><form data-form="v8-report"><div class="form-grid">'+input('De','start',iso(start),'date','required')+input('Até','end',iso(now),'date','required')+select('Concurso','org',[['','Todos'],...[...new Set(ps.map(p=>p.org))].map(x=>[x,x])],'')+select('Material','product',[['','Todos'],...ps.map(x=>[x.id,x.name])],'')+'<button class="btn dark wide" type="submit">Consultar desempenho</button></div>'+error+'</form><div id="v8-report-result" aria-live="polite"><p class="sub">Selecione um período de até 93 dias.</p></div></div>'}
  async function report(filters){
   const el=document.getElementById('v8-report-result');
@@ -441,31 +261,44 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   }catch(error){el.textContent=error.message;throw error}
  }
  async function act(a,id){
+  if(a==='v8-try'){
+   const form=document.querySelector('form[data-form="v8-landing"]');
+   if(form?.dataset.id===id&&form.reportValidity()){
+    try{preview(id,form)}
+    catch(e){form.querySelector('.error-message').textContent=e.message;throw e}
+   }
+   return true;
+  }
   if(a==='v8-reject'){await choose(false,false);return true}if(a==='v8-landing'){editLanding(id);return true}if(a==='v8-assets'){assets(id);return true}if(a==='v8-preview'){preview(id);return true}if(a==='v8-campaign'){await campaign(id);return true}if(a==='v8-copy-campaign'){const el=document.getElementById('v8-campaign-link');el.select();try{await navigator.clipboard.writeText(el.value);toast('Link copiado.')}catch{toast('Selecione e copie o link.')}return true}
   if(a==='v8-remove-asset'){const [product,asset]=id.split('|');if(confirm('Remover esta amostra da página?')){await request('admin/preview-remove',{product,asset});await reloadAdmin();assets(product)}return true}return false
  }
  async function submit(kind,id,d,form){
   if(kind==='v8-consent'){await choose(d.analytics==='on',d.marketing==='on');return true}
-  if(kind==='v8-landing'){const faq=String(d.faq||'').split('\n').filter(x=>x.trim()).map(x=>{const i=x.indexOf('|');if(i<1)throw Error('Use pergunta | resposta em cada linha do FAQ.');return {q:x.slice(0,i).trim(),a:x.slice(i+1).trim()}});const cards=String(d.sales_cards||'').split('\n').filter(line=>line.trim()).map(line=>{
-    const divider=line.indexOf('|');
-    if(divider<1)throw Error('Use título | texto em cada destaque do quadro de estudo.');
-    return {title:line.slice(0,divider).trim(),description:line.slice(divider+1).trim()};
-   });
-   const modules=String(d.sales_modules||'').split('\n').filter(x=>x.trim()).map(x=>{const i=x.indexOf('|');if(i<1)throw Error('Use título | descrição em cada bloco da landing.');return {title:x.slice(0,i).trim(),description:x.slice(i+1).trim()}});await request('admin/landing',{product:id,landing:{sales_headline:d.sales_headline,sales_intro:d.sales_intro,sales_body:d.sales_body,sales_audience:d.sales_audience,sales_cards:cards,sales_exam_date:d.sales_exam_date,sales_compare:d.sales_compare_body?.trim()&&d.sales_compare_asset?{asset:d.sales_compare_asset,body:d.sales_compare_body}:null,sales_modules:modules,commercial_title:d.commercial_title,seo_description:d.seo_description,page_count:d.page_count,syllabus:d.syllabus,benefits:d.benefits,faq,bump_product_ids:form.getAll('bump_product').filter(Boolean),demo:d.question?.trim()?{question:d.question,options:d.options.split('\n').filter(x=>x.trim()),correct:d.correct?Number(d.correct)-1:-1,explanation:d.explanation}:null}});close();await reloadAdmin();toast('Apresentação salva.');return true}
+  if(kind==='v8-landing'){
+   await request('admin/landing',{product:id,landing:parseLanding(form)});
+   close();await reloadAdmin();toast('Apresentação salva.');return true;
+  }
   if(kind==='v8-asset'){
-   const original=form.get('file');
-   if(!original?.size||original.size>10485760)throw Error('Selecione arquivo de até 10 MB.');
-   const file=await preparePreview(original,d.kind);
-   const payload={product:id,kind:d.kind,mime:file.type,name:original.name,size:file.size};
-   const signed=await request('admin/preview-upload',payload);
-   const u=new URL(signed.url);
-   if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error('URL de upload inválida.');
-   const r=await fetch(u.href,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
-   if(!r.ok)throw Error('Falha no envio.');
-   await request('admin/preview-finish',{...payload,path:signed.path});
+   const files=form.getAll('file');
+   if(!files.length||files.some(f=>!f?.size||f.size>10485760))throw Error('Escolha arquivos de até 10 MB cada.');
+   if(files.length+(adminProduct(id).edb_preview_assets?.length||0)>60)throw Error('O limite é de 60 arquivos por material.');
+   if(d.kind==='cover'&&files.length!==1)throw Error('Selecione apenas uma capa.');
+   if(d.kind!=='sample'&&files.some(f=>f.type==='application/pdf'))throw Error('Selecione Amostra gratuita para enviar um PDF.');
+   const submitButton=document.querySelector('[data-form="v8-asset"] [type="submit"]');
+   let uploaded=0;
+   try{
+    for(const file of files){
+     submitButton.textContent=`Enviando ${uploaded+1} de ${files.length}…`;
+     await uploadPreview(id,d.kind,file);
+     uploaded++;
+    }
+   }catch(err){
+    if(uploaded){await reloadAdmin();assets(id)}
+    throw Error(`${uploaded} de ${files.length} enviados. ${files[uploaded].name} — ${err.message}`);
+   }finally{submitButton.textContent='Anexar'}
    await reloadAdmin();
    assets(id);
-   toast('Arquivo anexado.');
+   toast(uploaded===1?'Arquivo anexado.':uploaded+' arquivos anexados.');
    return true;
   }
   if(kind==='v8-pixel'){await request('marketing/admin/pixel',{product:id,mode:d.mode,pixel:d.pixel});toast('Configuração salva.');return true}
@@ -477,14 +310,12 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   const sample=eventTarget.target.closest('[data-v8-sample]');
   if(!sample)return;
   void event('ViewSample',sample.dataset.v8Sample);
-  if(sample.closest('.edb-sales-gallery')&&!eventTarget.ctrlKey&&!eventTarget.metaKey&&!eventTarget.shiftKey){
+  if(sample.matches('.map-preview')&&!eventTarget.ctrlKey&&!eventTarget.metaKey&&!eventTarget.shiftKey){
    eventTarget.preventDefault();
-   const title=sample.textContent.replace('↗','').trim();
+   const title=sample.getAttribute('aria-label') || 'Página de amostra';
    modal(`<div class="edb-sales-lightbox"><h2>${esc(title)}</h2><a href="${esc(sample.href)}" target="_blank" rel="noopener"><img src="${esc(sample.href)}" alt="${esc(title)}"></a><p>Abra a imagem em outra aba para ampliar.</p></div>`);
   }
  });
- document.addEventListener('input',e=>{
-  if(e.target.matches('[data-sales-compare]'))e.target.parentElement.style.setProperty('--split',e.target.value+'%');
- });
+
  return {init,settings,choose,show,event,hydrate(product){active=product;draft=false;view('landing');bindSales()},context:()=>({...context(),...marketing.context()}),pixelLoaded:marketing.loaded,async checkoutEvent(ids,key,items=getProducts().filter(x=>ids.includes(x.id))){if(!prefs.marketing||draft)return;await Promise.race([marketing.action('InitiateCheckout',items,key).catch(()=>{}),new Promise(r=>setTimeout(r,1400))])},act,submit,dashboardHtml,leave(){releaseSales();active=null;draft=false},productPath}
 }

@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';import {readFile} from 'node:fs/promises';import {resolve,extname,relative,isAbsolute,sep} from 'node:path';import handler from './api/index.js';
-const root=resolve('public');const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.jpg':'image/jpeg','.pdf':'application/pdf','.svg':'image/svg+xml','.woff2':'font/woff2'};
+const root=resolve('public');const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.pdf':'application/pdf','.svg':'image/svg+xml','.woff2':'font/woff2'};
 createServer(async(req,res)=>{
  const url=new URL(req.url,'http://local');
  const salesPage=url.pathname.startsWith('/landpages/');

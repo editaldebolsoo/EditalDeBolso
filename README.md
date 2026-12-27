@@ -23,7 +23,7 @@ Catálogo por concurso e tipo, busca por cargo/banca, link de produto compartilh
 
 1. Criar projeto Supabase exclusivo; configurar URL, chave publishable e chave de serviço somente no servidor. Aplicar SQL; testar RLS e bucket privado.
 2. Configurar Auth com confirmação por e-mail, SMTP, URL do site e recuperação por token_hash. Criar as contas individuais dos administradores e atribuir a tabela admins somente após confirmação dos e-mails.
-3. Definir APP_URL para https://edital-bolso.zonadev.com.br e usar apenas este endereço para operações autenticadas. Cadastrar identificação comercial, contato e política de privacidade/reembolso reais.
+3. Definir APP_URL para https://editaldebolso.lbthub.com e usar apenas este endereço para operações autenticadas. Cadastrar identificação comercial, contato e política de privacidade/reembolso reais.
 4. Cadastrar rascunho, anexar caderno, gabarito e folha de respostas (se aplicável), revisar e publicar. Testar concessão manual e revogação com duas contas diferentes.
 5. Configurar o Checkout Pro com API de Orders e homologar o fluxo abaixo.
 
@@ -77,6 +77,22 @@ Aplique db/v9.sql e db/v9_mfa.sql após V8. O painel possui navegação própria
 - O atendimento foi configurado em edb_store_settings. A loja só deve exibir checkout ativo se o backend confirmar que a configuração está completa; não se publicou produto fictício. A configuração de pagamento live depende de credenciais reais do Mercado Pago, dados comerciais, webhook e homologação; flags permanecem desligadas. A amostra não é vinculada a edital específico e não exige cadastro.
 
 ## Campanhas por material e adicionais
+
+### Como preencher o template de vendas
+
+Em **Admin → Materiais → Mais ações**, escolha o material que vai receber a campanha. A vitrine abre `/landpages/<slug>-<id>`, que usa o mesmo template responsivo da prévia. Links antigos para `/material/<slug>-<id>` continuam abrindo a ficha e o checkout.
+
+Para reutilizar o modelo, cadastre outro material e abra **Apresentação** nele. O layout e a marca Edital de Bolso vêm dos arquivos `public/campanha*`. O painel salva textos e seleções de imagens somente no cadastro escolhido. Anexe as imagens desse produto antes de selecioná-las. Configure os itens incluídos em **Bônus incluídos** e mantenha complementos pagos em **Adicionais da compra**.
+
+1. Em **Capa e amostras**, envie uma capa e, em **Página da galeria**, as imagens da apresentação. Você pode selecionar vários arquivos de uma vez. Numere as páginas para controlar a ordem de exibição. Cada material aceita até 60 arquivos de até 10 MB cada. Para oferecer um PDF de exemplo, escolha **Amostra gratuita**. Todos esses anexos são públicos quando o material está publicado. Mantenha os PDFs vendidos em **Arquivos**.
+2. Abra **Apresentação**. Os 17 painéis agrupam os campos por seção. Para dar cor a partes da chamada, copie trechos exatos do título nos campos dourado e ocre. Use `**negrito**` em parágrafos e separe os pares de título e descrição com `|`. Há 13 seções opcionais que podem ser ocultadas sem apagar os dados.
+3. Escolha a capa do celular, as imagens do carrossel de temas, as capas dos volumes e os bônus. Essas imagens ficam separadas da galeria principal. Se não selecionar temas, o segundo carrossel reutiliza a galeria. O comparador usa o texto e a imagem escolhidos ou, se ambos estiverem em branco, as duas primeiras páginas disponíveis.
+4. Em **Oferta e pagamento**, o preço vem do cadastro do material. O preço anterior é apenas informativo. Em **Bônus incluídos**, descreva somente o que já acompanha a compra. Configure os itens pagos à parte em **Adicionais da compra**. O selo de sete dias só aparece se o título da garantia mencionar uma garantia incondicional desse prazo.
+5. Use **Prévia sem salvar** e **Voltar à edição** para revisar o conteúdo. **Salvar apresentação** grava somente o material atual. Se ele já estiver publicado, a alteração aparece na página pública. **Prévia da landing** abre a versão salva.
+
+As opções ficam em `products.landing.sections`, no JSON existente. Este template não exige nova migração. Configurações anteriores de título, introdução, módulos, público, comparação, questão demonstrativa, FAQ e adicionais continuam válidas.
+
+### Configuração de campanhas
 
 O Edital de Bolso testa simulados, apostilas visuais e outros materiais com uma landing e uma amostra próprias. Cada criativo aponta para a landing de vendas em `/landpages/<slug>-<id>`. O produto continua disponível na vitrine em `/material/<slug>-<id>`. Os complementos configurados para ele aparecem no checkout. O mesmo produto pode ser o principal em uma campanha e um adicional em outra. A equipe compara vendas e conversão como principal, aceite como adicional e receita por sessão para decidir quais ofertas repetir e em quais formatos investir.
 
