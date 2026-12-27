@@ -80,6 +80,41 @@ test('landing de anúncios usa o layout padrão e leva UTMs para o checkout',asy
  assert.match(salesMarkup(product,{},true),/Prévia do anúncio/);
  assert.doesNotMatch(salesMarkup(product,{},true),/view=checkout/);
 });
+test('template de campanha usa destaques, amostras, módulos e preço do material',()=>{
+ const entry={id:a,name:'Coleção de mapas',org:'IBGE',file_count:2,price_cents:2490,
+  landing:{page_count:75,sales_cards:[{title:'Leitura <ativa>',description:'Tabelas & mapas'}],
+   sales_exam_date:'2030-04-03',sales_audience:['Estuda <sozinho>'],sales_modules:[{title:'Mapas',description:'Leia a legenda.'}],
+   faq:[{q:'É impresso?',a:'Material em PDF.'}]},
+  assets:[{id:b,kind:'gallery',name:'Volume 2.webp'},{id:c,kind:'gallery',name:'Volume 1.webp'}],
+  bumps:[{name:'Caderno de questões',price_cents:590,description:'Exercícios.'}]};
+ const markup=salesMarkup(entry,{paymentsEnabled:true,guestCheckout:true});
+ assert.match(markup,/Leitura &lt;ativa&gt;/);
+ assert.match(markup,/Tabelas &amp; mapas/);
+ assert.match(markup,/2 PDFs · 75 páginas/);
+ assert.match(markup,/Estuda &lt;sozinho&gt;/);
+ assert.match(markup,/data-exam-date="2030-04-03"/);
+ assert.match(markup,/data-sales-compare/);
+ assert.match(markup,/data-sales-play/);
+ assert.match(markup,/Adicionais opcionais no checkout/);
+ assert.match(markup,/Caderno de questões/);
+ assert.match(markup,/24,90/);
+ assert.match(markup,/5,90/);
+ assert.doesNotMatch(markup,/30,80/);
+ assert.ok(markup.indexOf('Volume 1')<markup.indexOf('Volume 2'));
+ assert.equal((markup.match(/<h1>/g)||[]).length,1);
+ const minimal=salesMarkup({id:a,name:'Outro material',landing:{},file_count:0});
+ assert.doesNotMatch(minimal,/data-sales-compare|data-sales-play|edb-sales-sticky|data-exam-date|undefined|IBGE|NaN/);
+});
+test('quadro e data ficam limitados aos campos do template',()=>{
+ const card={title:'Revisão',description:'Tabelas e gráficos.'};
+ const data=normalizeLanding({sales_cards:[card],sales_audience:'Um\nDois',sales_exam_date:'2030-03-14'});
+ assert.deepEqual(data.sales_cards,[card]);
+ assert.deepEqual(data.sales_audience,['Um','Dois']);
+ assert.equal(data.sales_exam_date,'2030-03-14');
+ assert.throws(()=>normalizeLanding({sales_cards:Array(5).fill(card)}),{status:400});
+ assert.throws(()=>normalizeLanding({sales_exam_date:'2027-02-29'}),{status:400});
+ assert.throws(()=>normalizeLanding({sales_cards:[{title:'Vazio'}]}),{status:400});
+});
 test('blocos de conteúdo personalizados são validados no layout padrão',()=>{
  const values=normalizeLanding({sales_headline:' Revisão IBGE ',sales_intro:' Cinco volumes. ',sales_body:'Texto da oferta.',sales_modules:[{title:'Volume 1',description:'Censo Agro'}]});
  assert.equal(values.sales_headline,'Revisão IBGE');
