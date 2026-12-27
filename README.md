@@ -80,7 +80,7 @@ Aplique db/v9.sql e db/v9_mfa.sql após V8. O painel possui navegação própria
 
 ### Como preencher o template de vendas
 
-Em **Admin → Materiais → Mais ações**, escolha o material que vai receber a campanha. A vitrine abre `/landpages/<slug>-<id>`, que usa o mesmo template responsivo da prévia. Links antigos para `/material/<slug>-<id>` continuam abrindo a ficha e o checkout.
+Em **Admin → Materiais → Mais ações**, escolha o material que vai receber a campanha. A vitrine abre `/landpages/<slug>-<id>`, que usa o mesmo template responsivo da prévia. Para materiais com seções configuradas, links antigos para `/material/<slug>-<id>` e o retorno do checkout também exibem esse template. A compra continua em `/material/<slug>-<id>?view=checkout`.
 
 Para reutilizar o modelo, cadastre outro material e abra **Apresentação** nele. O layout e a marca Edital de Bolso vêm dos arquivos `public/campanha*`. O painel salva textos e seleções de imagens somente no cadastro escolhido. Anexe as imagens desse produto antes de selecioná-las. Configure os itens incluídos em **Bônus incluídos** e mantenha complementos pagos em **Adicionais da compra**.
 

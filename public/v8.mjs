@@ -155,7 +155,8 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
  }
  async function show(id,sales=false){
   if(!uid(id))throw Error('Material indisponível.');
-  const p=await request('product?id='+encodeURIComponent(id)+(sales?'&offer=1':''),undefined,false);
+  const p=await request('product?id='+encodeURIComponent(id)+'&offer=1',undefined,false);
+  sales=sales||!!p.landing?.sections;
   const url=new URL(productPath(p),location.origin);
   for(const [key,value] of Object.entries(cleanUTM(Object.fromEntries(new URLSearchParams(location.search)))))url.searchParams.set(key,value);
   url.searchParams.set('view','checkout');

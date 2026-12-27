@@ -123,6 +123,25 @@ test('blocos de conteúdo personalizados são validados no layout padrão',()=>{
  assert.deepEqual(values.sales_modules,[{title:'Volume 1',description:'Censo Agro'}]);
  assert.throws(()=>normalizeLanding({sales_modules:[{title:'Sem descrição'}]}),{status:400});
 });
+test('link antigo e retorno da compra exibem as seções do produto e preservam o checkout',async()=>{
+ const product={id:a,name:'Resumos',org:'IBGE',description:'Material em PDF.',price_cents:1990,
+  landing:{sections:{badge:'Cinco volumes'},benefits:['Estude **Censo Agro**.']},materials:[{id:b}],edb_preview_assets:[]};
+ const v8=createV8({env:{},db:async()=>[product],appUrl:()=>new URL('https://edital.example.com'),payReady:()=>true});
+ const request=req('landing-page');
+ request.url.search=new URLSearchParams({slug:'resumos-'+a,utm_source:'vitrine'});
+ const {html}=await v8.route(request);
+ assert.match(html,/class="edb-sales"/);
+ assert.match(html,/Cinco volumes/);
+ assert.match(html,/Estude <strong>Censo Agro<\/strong>/);
+ assert.ok(html.includes(productPath(product)+'?utm_source=vitrine&amp;view=checkout'));
+ assert.ok(html.includes('rel="canonical" href="https://edital.example.com'+marketingPath(product)+'"'));
+ request.url.searchParams.set('view','checkout');
+ const purchase=await v8.route(request);
+ assert.match(purchase.html,/Resumo do pedido/);
+ assert.ok(purchase.html.includes('class="purchase-back" href="'+productPath(product)+'?utm_source=vitrine"'));
+ assert.doesNotMatch(purchase.html,/class="edb-sales"/);
+});
+
 test('checkout inclui o formulário de oito caracteres e os adicionais no HTML inicial',async()=>{
  const cover={id:c,kind:'cover',mime:'image/webp'};
  const product={id:a,name:'Resumos',org:'IBGE',description:'Material de teste.',price_cents:1990,landing:{bump_product_ids:[b]},materials:[{id:c}],edb_preview_assets:[cover]};
