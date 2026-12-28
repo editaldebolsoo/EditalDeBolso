@@ -185,7 +185,7 @@ test('catálogo retorna a capa cadastrada e mantém materiais sem capa',async()=
  ]});
  const result=await f.backend.dispatch(req('catalog'));
  assert.deepEqual(result.data,[
-  {id:product,name:'Resumo visual',cover_url:'/api/preview?product='+product+'&asset='+material},
+  {id:product,name:'Resumo visual',cover_url:'/api/preview?product='+product+'&asset='+material+'&display=1'},
   {id:other,name:'Simulado',cover_url:null}
  ]);
 });
