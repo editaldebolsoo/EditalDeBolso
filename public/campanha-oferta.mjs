@@ -234,7 +234,7 @@ export function offerSections(ctx) {
   const delivery = config.guestCheckout
     ? 'Após a aprovação, enviamos o link da biblioteca ao e-mail da compra.'
     : 'Após a aprovação, abra Minha biblioteca usando a conta da compra.';
-  const email = config.seller?.email || 'contato@zonadev.com.br';
+  const email = config.seller?.email || 'contato@editaldebolso.lbthub.com';
   const bonuses = visible('bonuses') ? ctx.bonuses : [];
   const collection = art();
   const artwork = collection ? `<div class="art">${collection}</div>` : '';

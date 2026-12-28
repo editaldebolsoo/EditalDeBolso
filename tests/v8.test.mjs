@@ -66,7 +66,9 @@ test('landing de anúncios usa o layout padrão e leva UTMs para o checkout',asy
  const product={id:a,name:'Resumos Visuais',org:'IBGE',kind:'resumo',description:'Material em PDF.',price_cents:1990,
   includes_text:'Censo Agro I',landing:{sales_template:'practice',sales_headline:'Estude <IBGE>',sales_intro:'Uma coleção em cinco volumes.'},
   materials:[{id:b}],edb_preview_assets:[{id:c,kind:'cover',name:'Capa',mime:'image/png'}]};
- const v8=createV8({env:{},db:async()=>[product],appUrl:()=>new URL('https://edital.example.com'),payReady:()=>true});
+ const v8=createV8({env:{SUPPORT_EMAIL:'old@example.com'},db:async()=>[product],
+  appUrl:()=>new URL('https://edital.example.com'),payReady:()=>true,
+  sellerSettings:async()=>({email:'suporte@example.com'})});
  const request=req('sales-page');
  request.url.search=new URLSearchParams({slug:'resumos-visuais-'+a,utm_source:'meta',utm_campaign:'resumos_2026',view:'checkout'});
  const {html,status}=await v8.route(request);
@@ -76,6 +78,8 @@ test('landing de anúncios usa o layout padrão e leva UTMs para o checkout',asy
  assert.match(html,/Uma coleção em cinco volumes/);
  assert.ok(html.includes('<link rel="canonical" href="https://edital.example.com'+marketingPath(product)+'">'));
  assert.ok(html.includes(productPath(product)+'?utm_source=meta&amp;utm_campaign=resumos_2026&amp;view=checkout'));
+ assert.match(html,/href="mailto:suporte@example.com"/);
+ assert.doesNotMatch(html,/old@example.com/);
  assert.doesNotMatch(html,/<h1>Finalizar compra/);
  assert.match(salesMarkup(product,{},true),/Prévia do anúncio/);
  assert.doesNotMatch(salesMarkup(product,{},true),/view=checkout/);

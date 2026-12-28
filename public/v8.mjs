@@ -64,7 +64,7 @@ async function preparePreview(file,kind){
 export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'?view=checkout'){
  const l=p.landing||{}, {cover,gallery,samples}=campaignImages(p),title=l.commercial_title||p.name;
  const href=a=>'/api/preview?product='+encodeURIComponent(p.id)+'&asset='+encodeURIComponent(a.id)+(draft?'&draft=1':'');
- const buy=draft?'<p class="notice">Prévia de rascunho — compra indisponível.</p>':(config.paymentsEnabled?'<a class="btn primary" href="'+esc(purchaseUrl)+'">Comprar material <span aria-hidden="true">→</span></a>':'<a class="btn outline" data-landing-contact href="mailto:'+esc(config.seller?.email||'contato@zonadev.com.br')+'">Consultar disponibilidade</a>');
+ const buy=draft?'<p class="notice">Prévia de rascunho — compra indisponível.</p>':(config.paymentsEnabled?'<a class="btn primary" href="'+esc(purchaseUrl)+'">Comprar material <span aria-hidden="true">→</span></a>':'<a class="btn outline" data-landing-contact href="mailto:'+esc(config.seller?.email||'contato@editaldebolso.lbthub.com')+'">Consultar disponibilidade</a>');
  const stats=[[p.question_count,'questões'],[l.page_count,'páginas'],[p.file_count??p.materials?.length,'arquivos']].filter(([v])=>Number(v)>0);
  const demo=l.demo,faq=Array.isArray(l.faq)?l.faq:[];
  return `<div class="wrap v8-landing">
@@ -96,7 +96,7 @@ export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)
  section('Conteúdo programático',list(l.syllabus))+section('Por que estudar com este material?',list(l.benefits))+
  section('Experimente uma questão',demo?'<form class="v8-question" data-v8-question><p>'+esc(demo.question)+'</p><fieldset><legend>Marque uma alternativa</legend>'+demo.options.map((x,i)=>'<label><input type="radio" name="answer" value="'+i+'" required> <span>'+String.fromCharCode(65+i)+'. '+esc(x)+'</span></label>').join('')+'</fieldset><button class="btn dark" type="submit">Conferir resposta</button><div class="v8-answer" role="status"></div></form>':'')+
  section('Pagamento e entrega','<p>Material digital em PDF. Quando o checkout estiver habilitado, o Mercado Pago processará o pagamento e a biblioteca liberará os arquivos após a confirmação. Nenhum produto físico será enviado.</p>')+
- section('Perguntas frequentes',faq.map(x=>'<details><summary>'+esc(x.q)+'</summary><p>'+esc(x.a)+'</p></details>').join('')+'<details><summary>Como recebo o material?</summary><p>Entre na conta usada na compra e abra Minha biblioteca após a confirmação do pagamento.</p></details><details><summary>Como falar com a equipe?</summary><p data-landing-support-email>'+esc(config.seller?.email||'contato@zonadev.com.br')+'</p></details>')+
+ section('Perguntas frequentes',faq.map(x=>'<details><summary>'+esc(x.q)+'</summary><p>'+esc(x.a)+'</p></details>').join('')+'<details><summary>Como recebo o material?</summary><p>Entre na conta usada na compra e abra Minha biblioteca após a confirmação do pagamento.</p></details><details><summary>Como falar com a equipe?</summary><p data-landing-support-email>'+esc(config.seller?.email||'contato@editaldebolso.lbthub.com')+'</p></details>')+
  (!draft?'<section class="v8-final-offer"><div><h2>'+esc(title)+'</h2><p>Entrega digital em PDF</p></div><div><strong>'+cash(p.price_cents)+'</strong>'+buy+'</div></section><div class="v8-mobile-buy"><div><small>Pagamento único</small><strong>'+cash(p.price_cents)+'</strong></div>'+buy+'</div>':'')+'</div>'
 }
 export function salesMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'?view=checkout'){
