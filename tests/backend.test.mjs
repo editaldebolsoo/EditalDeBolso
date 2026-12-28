@@ -20,6 +20,9 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
  if(offer&&state.order.total_cents>1990)lines.push({product_id:offer.id,title:offer.name,price_cents:offer.price_cents});
  return response(lines)
 }
+ if(p==='/storage/v1/object/sign/materials'&&method==='POST'){
+  return response(b.paths.map(path=>({path,signedURL:'/object/sign/materials/'+path+'?token=short'})).reverse());
+ }
  if(p==='/v1/orders'&&method==='POST'){
   return response({id:mpOrder,type:b.type,processing_mode:b.processing_mode,external_reference:b.external_reference,user_id:'123',currency:'BRL',total_amount:b.total_amount,checkout_url:mpLink},201);
  }
@@ -27,6 +30,7 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
   return response({id:mpOrder,type:'online',processing_mode:'manual',external_reference:order,user_id:'123',currency:'BRL',total_amount:amount,total_paid_amount:amount,status:payStatus,status_detail:payStatus==='processed'?'accredited':payStatus,last_updated_date:'2026-12-23T10:00:00Z'});
  }
  if(p.endsWith('/rpc/edb_claim_guest_orders'))return response(1);if(p.endsWith('/rpc/record_payment')){state.order.payment_status=b.p_status;state.access=b.p_status==='approved';return response(b.p_status)}if(p==='/rest/v1/audit_log'){state.audit.push(...(Array.isArray(b)?b:[b]));return response(null,201)}if(p==='/rest/v1/webhook_log'){state.audit.push(b);return response(null,201)}if(p==='/rest/v1/materials')return response(u.searchParams.has('product_id')&&u.searchParams.get('product_id')!=='eq.'+product?[]:[{id:material,product_id:product,name:'Resumo.pdf',storage_path:product+'/file.pdf'}]);if(p.startsWith('/storage/v1/object/sign/'))return response({signedURL:'/object/sign/materials/test.pdf?token=short'});if(p.endsWith('/rpc/set_order_access')){state.order.access_override=b.p_override;state.audit.push(b);return response(null)}if(p.endsWith('/rpc/set_direct_grant')){state.audit.push(b);return response(null)}if(p==='/rest/v1/products'){
+ if(u.searchParams.has('materials.retired_at')&&u.searchParams.get('id')==='in.('+product+')')return response(state.products.filter(p=>p.id===product));
  if(u.searchParams.get('order')==='created_at.desc'&&u.searchParams.get('edb_preview_assets.kind')==='eq.cover')return response(state.products);
  if(u.searchParams.get('id')?.startsWith('in.(')&&u.searchParams.get('select')?.startsWith('id,active')){
   const selected=u.searchParams.get('id').slice(4,-1).split(',');
@@ -116,6 +120,23 @@ test('aluno comum não pode liberar manualmente nem consultar admin',async()=>{c
 test('admin libera, bloqueia e restaura pedido, registrando motivo sem alterar financeiro',async()=>{const f=fixture({isAdmin:true});for(const override of ['grant','block','default']){await f.backend.dispatch(req('admin/order-access',{order,override,reason:'Atendimento conferido'}));assert.equal(f.state.order.access_override,override);assert.equal(f.state.order.payment_status,'pending')}assert.equal(f.state.audit.length,3);await assert.rejects(()=>f.backend.dispatch(req('admin/order-access',{order,override:'grant',reason:'x'})),{status:400})});
 test('concessão direta isola ambiente e envia responsável e justificativa',async()=>{const f=fixture({isAdmin:true});await f.backend.dispatch(req('admin/direct-grant',{email:'aluno@example.com',product,active:true,reason:'Atendimento autorizado'}));assert.deepEqual(f.state.audit[0],{p_actor:user,p_customer:user,p_product:product,p_active:true,p_reason:'Atendimento autorizado',p_mode:'test'})});
 test('cliente não consulta pedido alheio; conciliador autorizado recupera pagamento',async()=>{const f=fixture({linked:true});f.state.order.customer_id=other;await assert.rejects(()=>f.backend.dispatch(req('reconcile',{order})),{status:403});f.state.order.customer_id=user;const r=await f.backend.dispatch(req('reconcile',{order}));assert.equal(r.data.status,'approved');assert.equal(r.data.checked,1)});
+test('lote assina só PDFs autorizados e mantém os links associados aos arquivos',async()=>{
+ const files=[{id:material,name:'Volume 1.pdf',storage_path:'privado/primeiro.pdf'},{id:other,name:'Volume 2.pdf',storage_path:'privado/segundo.pdf'}];
+ const f=fixture({owned:true,catalogProducts:[{id:product,name:'Coleção',materials:files}]});
+ await assert.rejects(()=>f.backend.dispatch(req('library/downloads',{all:true},{cookie:''})),{status:401});
+ await assert.rejects(()=>f.backend.dispatch(req('library/downloads',{product:other})),{status:403});
+ assert.equal(f.calls.filter(c=>c.url.pathname==='/storage/v1/object/sign/materials').length,0);
+ const {data}=await f.backend.dispatch(req('library/downloads',{product}));
+ assert.equal(data.name,'Coleção');
+ assert.deepEqual(data.files.map(file=>[file.name,new URL(file.url).pathname.split('/').pop()]),[
+  ['Volume 1.pdf','primeiro.pdf'],['Volume 2.pdf','segundo.pdf']
+ ]);
+ assert.ok(data.files.every(file=>!Object.hasOwn(file,'storage_path')));
+ const logged=f.calls.find(c=>c.url.pathname==='/rest/v1/edb_download_log');
+ assert.deepEqual(logged.body.map(file=>file.material_id),[material,other]);
+ const all=await f.backend.dispatch(req('library/downloads',{all:true}));
+ assert.deepEqual(all.data.files,data.files);
+});
 test('cron protegido por segredo',async()=>{const f=fixture();await assert.rejects(()=>f.backend.dispatch(req('cron/reconcile')),{status:401})});
 
 test('retomada de pedido exige titularidade, ambiente e pagamento não concluído',async()=>{const f=fixture({linked:true});const r=await f.backend.dispatch(req('resume-checkout',{order}));assert.equal(r.data.url,f.state.order.checkout_url);f.state.order.customer_id=other;await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:403});f.state.order.customer_id=user;f.state.order.payment_status='approved';await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:409});f.state.order.payment_status='pending';f.state.order.payment_mode='live';await assert.rejects(()=>f.backend.dispatch(req('resume-checkout',{order})),{status:409})});
