@@ -50,7 +50,7 @@ function contentsBlock({p, l, s, facts, modules, rich, check}, artwork) {
           `<li>${check}<span>${rich(title)}${description ? ` — ${rich(description)}` : ''}</span></li>`
         ).join('')}</ul>` : ''}
         ${modules.length && syllabus.length ? `<details class="sales-syllabus">
-          <summary>Ver conteúdo programático</summary>
+          <summary>${syllabus.some(item => /· pág\. \d+$/u.test(item)) ? 'Ver sumário das apostilas' : 'Ver conteúdo programático'}</summary>
           <ul class="recv-list">${syllabus.map(item => `<li>${check}<span>${rich(item)}</span></li>`).join('')}</ul>
         </details>` : ''}
       </div>
