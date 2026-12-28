@@ -1,3 +1,4 @@
+import {imagePreview} from './image-preview.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const cash=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const dates=new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium',timeZone:'America/Sao_Paulo'});
@@ -11,7 +12,7 @@ function materialCard(product){
  const files=[...product.materials].sort((a,b)=>sortNames.compare(a.name,b.name));
  return `<article class="library-material">
   <div class="library-material-head">
-   <div class="library-cover">${product.cover_url?`<img src="${esc(product.cover_url)}" alt="" width="66" height="84" loading="lazy" decoding="async">`:bookIcon}</div>
+   <div class="library-cover">${product.cover_url?`<img src="${esc(imagePreview(product.cover_url,480))}" alt="" width="66" height="84" loading="lazy" decoding="async">`:bookIcon}</div>
    <div class="library-material-info">
     ${product.org?`<p class="library-org">${esc(product.org)}</p>`:''}
     <h3>${esc(product.name)}</h3>
