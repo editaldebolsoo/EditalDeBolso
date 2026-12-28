@@ -162,8 +162,8 @@ test('checkout inclui o formulário de oito caracteres e os adicionais no HTML i
  assert.match(html,/janela anônima, sem entrar no Mercado Pago/);
  assert.match(html,/Resumo do pedido/);
  assert.match(html,/inert aria-busy="true"/);
- assert.ok(html.includes('src="/api/preview?product='+a+'&amp;asset='+c+'" alt="" width="48" height="60" decoding="async" fetchpriority="high"'));
- assert.ok(html.includes('src="/api/preview?product='+b+'&amp;asset='+c+'" alt="" width="48" height="60" decoding="async" loading="lazy"'));
+ assert.ok(html.includes('src="/api/preview?product='+a+'&amp;asset='+c+'&amp;display=1" alt="" width="48" height="60" decoding="async" fetchpriority="high"'));
+ assert.ok(html.includes('src="/api/preview?product='+b+'&amp;asset='+c+'&amp;display=1" alt="" width="48" height="60" decoding="async" loading="lazy"'));
 });
 
 test('imagens publicadas são entregues diretamente e rascunhos exigem sessão administrativa',async()=>{
