@@ -63,6 +63,7 @@ async function preparePreview(file,kind){
 export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'?view=checkout'){
  const l=p.landing||{}, {cover,gallery,samples}=campaignImages(p),title=l.commercial_title||p.name;
  const href=a=>'/api/preview?product='+encodeURIComponent(p.id)+'&asset='+encodeURIComponent(a.id)+(draft?'&draft=1':'');
+ const display=a=>href(a)+(draft?'':'&display=1');
  const buy=draft?'<p class="notice">Prévia de rascunho — compra indisponível.</p>':(config.paymentsEnabled?'<a class="btn primary" href="'+esc(purchaseUrl)+'">Comprar material <span aria-hidden="true">→</span></a>':'<a class="btn outline" data-landing-contact href="mailto:'+esc(config.seller?.email||'contato@editaldebolso.lbthub.com')+'">Consultar disponibilidade</a>');
  const stats=[[p.question_count,'questões'],[l.page_count,'páginas'],[p.file_count??p.materials?.length,'arquivos']].filter(([v])=>Number(v)>0);
  const demo=l.demo,faq=Array.isArray(l.faq)?l.faq:[];
@@ -86,10 +87,10 @@ export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)
      </div>
    </div>
    <div class="v8-visual">
-     ${cover?`<img class="v8-cover" src="${esc(href(cover))}" alt="Capa de ${esc(title)}" fetchpriority="high" decoding="async">`:`<div class="v8-placeholder"><small>EDITAL DE BOLSO</small><h2>${esc(title)}</h2><small>Material digital em PDF</small></div>`}
+     ${cover?`<img class="v8-cover" src="${esc(display(cover))}" alt="Capa de ${esc(title)}" fetchpriority="high" decoding="async">`:`<div class="v8-placeholder"><small>EDITAL DE BOLSO</small><h2>${esc(title)}</h2><small>Material digital em PDF</small></div>`}
    </div>
  </div>`+
- section('Veja por dentro',gallery.length?'<div class="v8-gallery">'+gallery.map(a=>'<a href="'+esc(href(a))+'" target="_blank" rel="noopener"><img src="'+esc(href(a))+'" alt="'+esc(a.name)+'" loading="lazy" decoding="async"><span>'+esc(a.name)+'</span></a>').join('')+'</div>':'')+
+ section('Veja por dentro',gallery.length?'<div class="v8-gallery">'+gallery.map(a=>'<a href="'+esc(href(a))+'" target="_blank" rel="noopener"><img src="'+esc(display(a))+'" alt="'+esc(a.name)+'" loading="lazy" decoding="async"><span>'+esc(a.name)+'</span></a>').join('')+'</div>':'')+
  section('Amostras gratuitas',samples.length?samples.map(a=>'<a class="btn outline v8-sample" data-v8-sample="'+esc(p.id)+'" href="'+esc(href(a))+'" target="_blank" rel="noopener">'+esc(a.name)+' · abrir amostra</a>').join(''):'')+
  section('O que está incluso',list(String(p.includes_text||'').split('\n').filter(Boolean)))+
  section('Conteúdo programático',list(l.syllabus))+section('Por que estudar com este material?',list(l.benefits))+
