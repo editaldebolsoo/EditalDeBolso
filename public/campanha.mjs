@@ -1,3 +1,4 @@
+import {imagePreview} from './image-preview.mjs';
 import {icon} from './campanha-icones.mjs';
 import {offerSections} from './campanha-oferta.mjs';
 
@@ -99,7 +100,7 @@ function carousel(ctx, assets, scenes = false) {
     Array.from({length:repeat}, (_, n) => assets.map(asset => {
       const name = esc(caption(asset));
       const duplicate = clone || n > 0;
-      const image = `<img alt="${duplicate ? '' : name}" width="1055" height="1492" loading="lazy" decoding="async" src="${esc(assetUrl(asset))}">`;
+      const image = `<img alt="${duplicate ? '' : name}" width="1055" height="1492" loading="lazy" decoding="async" src="${esc(imagePreview(assetUrl(asset)))}">`;
       if (scenes) return `<article class="auto-scene"${duplicate ? ' aria-hidden="true"' : ''}><div class="study-scene scene-0">
         <div class="scene-topline">${esc(s.scenesLabel || p.org || 'Edital de Bolso')}<span>${esc(s.scenesBadge || 'REVISÃO VISUAL')}</span></div>
         <div class="scene-device">${image}</div><div class="scene-caption">${name}<small>Composição ilustrativa · material digital</small></div>
@@ -157,14 +158,14 @@ function comparison({l, s, gallery, images, assetUrl, rich, esc, cta}) {
     ${s.compareHeading ? `<small>${rich(s.compareHeading)}</small>` : ''}
     ${l.sales_compare.body.split(/\n+/).filter(Boolean).map(line => `<p>${rich(line)}</p>`).join('')}
     ${s.compareFooter ? `<footer>${rich(s.compareFooter)}</footer>` : ''}
-  </div>` : `<img class="comp-img" loading="lazy" alt="${esc(labelLeft)}" src="${esc(assetUrl(gallery[0]))}">`;
+  </div>` : `<img class="comp-img" loading="lazy" alt="${esc(labelLeft)}" src="${esc(imagePreview(assetUrl(gallery[0])))}">`;
   return `<section class="sec sec--cream2" id="comparacao"><div class="wrap">
     <div class="sec-head" data-reveal>
       <h2>${rich(s.compareTitle || (text ? 'O mesmo assunto em dois formatos.' : 'Compare duas páginas do material.'))}</h2>
       <p>${rich(s.compareIntro || 'Arraste a linha para os lados para ver cada página.')}</p>
     </div>
     <div class="comp" data-reveal style="--p:42%">
-      <img class="comp-img" src="${esc(assetUrl(right))}" alt="${esc(caption(right))}" loading="lazy" decoding="async">
+      <img class="comp-img" src="${esc(imagePreview(assetUrl(right)))}" alt="${esc(caption(right))}" loading="lazy" decoding="async">
       <div class="comp-corte">${left}</div>
       <span class="comp-rot comp-rot--esq" aria-hidden="true">${esc(labelLeft)}</span>
       <span class="comp-rot comp-rot--dir" aria-hidden="true">${esc(labelRight)}</span>
@@ -223,7 +224,7 @@ export function campaignPage({p, config, draft, purchaseUrl, esc, cash, kind}) {
   const modules = array(l.sales_modules).length ? l.sales_modules : contents.map(title => ({title}));
   const assetUrl = a => '/api/preview?product=' + encodeURIComponent(p.id) + '&asset=' + encodeURIComponent(a.id) + (draft ? '&draft=1' : '');
   const img = (a, cls = '', loading = 'lazy', priority = false) =>
-    `<img${cls ? ` class="${cls}"` : ''} src="${esc(assetUrl(a))}" alt="" loading="${loading}"${priority ? ' fetchpriority="high"' : ''} decoding="async">`;
+    `<img${cls ? ` class="${cls}"` : ''} src="${esc(imagePreview(assetUrl(a)))}" alt="" loading="${loading}"${priority ? ' fetchpriority="high"' : loading === 'eager' ? ' fetchpriority="low"' : ''} decoding="async">`;
   const rich = text => esc(text).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
   const cta = (label, target = '#oferta', classes = 'btn') =>
     `<a href="${esc(target)}" class="${classes}">${esc(label)} <span class="arr" aria-hidden="true">→</span></a>`;
