@@ -19,7 +19,7 @@ function toast(t){$('toast').textContent=t;$('toast').classList.remove('hidden')
 function modal(html){$('dialog-content').innerHTML=`<div class="dialog-inner"><div class="row spread"><span class="section-kicker">Edital de Bolso</span>${btn('Fechar','close')}</div>${html}</div>`;if(!$('dialog').open)$('dialog').showModal()}
 function close(){if($('dialog').open)$('dialog').close()}
 $('dialog').addEventListener('close',()=>{if(!$('dialog').open&&$('dialog-content').querySelector('.v93-pdf-preview'))$('dialog-content').replaceChildren()});
-function safeCart(){cart=cart.filter(id=>products.some(p=>p.id===id));try{localStorage.setItem('edb_cart',JSON.stringify(cart));if(key)sessionStorage.setItem('edb_key',key);else sessionStorage.removeItem('edb_key')}catch{}showLegacyCart()}
+function safeCart(){if(catalogReady)cart=cart.filter(id=>products.some(p=>p.id===id));try{localStorage.setItem('edb_cart',JSON.stringify(cart));if(key)sessionStorage.setItem('edb_key',key);else sessionStorage.removeItem('edb_key')}catch{}showLegacyCart()}
 function showLegacyCart(){$('cartcount').textContent=cart.length;$('legacy-cart').classList.toggle('hidden',cart.length===0)}
 async function changeCart(id,add){if(add&&!cart.includes(id)){cart.push(id);await Promise.race([v8.event('AddToCart',id),new Promise(r=>setTimeout(r,800))])}if(!add)cart=cart.filter(x=>x!==id);key=null;safeCart();if(page==='cart')renderCart();if(add){close();toast('Material adicionado ao carrinho.')}}
 function renderContests(){
