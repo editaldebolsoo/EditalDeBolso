@@ -246,7 +246,27 @@ async function loadLibrary(){
 function table(h,rows){return `<div class="table-scroll" tabindex="0" role="region" aria-label="Tabela com rolagem horizontal"><table class="data-table"><thead><tr>${h.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 let adminPending=null;
 function adminSkeleton(){return '<div class="v93-skeleton" role="status" aria-label="Carregando painel"><div class="v93-sk-grid">'+Array.from({length:4},()=>'<div class="panel"><i></i><b></b><i></i></div>').join('')+'</div><div class="panel v93-sk-body"><i></i>'+Array.from({length:4},()=>'<b></b>').join('')+'</div><span class="sr-only">Carregando informações do painel…</span></div>'}
-async function loadAdmin(){if(adminPending)return adminPending;await ensureAdmin();if(adminPending)return adminPending;if(page!=='admin'||!me?.admin)return;const root=$('admin-content');if(!admin)root.innerHTML=adminModule.shell(tab,adminSkeleton(),config,me?.email);root.setAttribute('aria-busy','true');adminPending=(async()=>{try{const data=await request('admin/dashboard');if(page!=='admin'||!me?.admin)return;admin=data;renderAdmin()}catch(e){if(page==='admin'){if(!admin)root.innerHTML=adminModule.shell(tab,empty('Falha ao carregar',e.message,btn('Tentar novamente','refresh-admin')),config,me?.email);else toast('Não foi possível atualizar o painel: '+e.message);}throw e}finally{root.removeAttribute('aria-busy');adminPending=null}})();return adminPending}
+async function loadAdmin(){
+ if(adminPending)return adminPending;
+ if(page!=='admin'||!me?.admin)return;
+ const root=$('admin-content'),account=me.id;
+ if(!admin)root.innerHTML=adminModule?adminModule.shell(tab,adminSkeleton(),config,me.email):adminSkeleton();
+ root.setAttribute('aria-busy','true');
+ adminPending=(async()=>{
+  try{
+   const [module,data]=await Promise.all([ensureAdmin(),request('admin/dashboard')]);
+   if(page!=='admin'||!me?.admin||me.id!==account)return;
+   admin=data;renderAdmin();
+  }catch(e){
+   if(page==='admin'&&me?.id===account){
+    if(!admin){const fallback=empty('Falha ao carregar',e.message,btn('Tentar novamente','refresh-admin'));root.innerHTML=adminModule?adminModule.shell(tab,fallback,config,me?.email):fallback;}
+    else toast('Não foi possível atualizar o painel: '+e.message);
+   }
+   throw e;
+  }finally{root.removeAttribute('aria-busy');adminPending=null}
+ })();
+ return adminPending;
+}
 function renderAdmin(){const d=admin;let html=tab==='overview'?adminModule.overview(d,config):adminModule.extra(tab,d);if(tab==='products')html=v9.cards(d.products);
 if(tab==='orders')html+=`<div class="panel"><div class="row spread"><h3>Pedidos</h3>${btn('Exportar CSV','export')}</div><label class="search">⌕ <input id="order-search" placeholder="E-mail, produto, ID ou pagamento"></label><div id="admin-orders"></div></div><div class="panel"><h3>Localizar pedido pelo ID do Mercado Pago</h3><p class="sub">O servidor confere valor, recebedor, referência e ambiente.</p><form data-form="payment-lookup"><div class="form-grid">${field('ID do pedido no Mercado Pago','payment','text','','required autocapitalize="characters" autocomplete="off" placeholder="ORD…"')}<button class="btn dark" type="submit">Consultar</button></div><div class="error-message"></div></form></div>`;
 if(tab==='grants')html+=`<div class="panel"><div class="row spread"><h3>Liberação direta por e-mail</h3>${btn('Nova liberação','direct','','primary')}</div><p class="sub">O cliente precisa ter entrado na conta uma vez. Não altera o status financeiro.</p>${table(['Cliente','Produto','Ambiente','Acesso','Data'],d.grants.map(g=>[esc(d.customers.find(c=>c.id===g.customer_id)?.email||g.customer_id),esc(d.products.find(p=>p.id===g.product_id)?.name||g.product_id),esc(g.payment_mode),g.active?'Ativo':'Revogado',date(g.updated_at)]))}</div><div class="panel"><h3>Clientes recentes</h3>${table(['E-mail','ID','Cadastro'],d.customers.map(c=>[esc(c.email),`<small>${esc(c.id)}</small>`,date(c.created_at)]))}</div>`;
