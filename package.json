@@ -10,8 +10,7 @@
     "dev": "node --env-file-if-exists=.env.local server.mjs",
     "start": "node --env-file-if-exists=.env.local server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check api/index.js && node --check lib/backend.mjs && node --check lib/mercado.mjs && node --check public/app.js && node --check lib/v8.mjs && node --check public/v8.mjs && node --check server.mjs && node --check public/pixel.mjs && node --check lib/v9.mjs && node --check public/admin-v9.mjs && node --check public/campanha.mjs && node --check public/campanha-oferta.mjs && node --check public/campanha-icones.mjs && node --check public/campanha-ui.mjs && node --check public/campanha-editor.mjs && node --check public/library.mjs && npm run check:lock",
-    "check:lock": "node -e \"const s=JSON.stringify(require('./package-lock.json')); for(let i=0;i<s.length;i+=700) console.log('EDB_LOCK_'+i+':'+s.slice(i,i+700))\""
+    "check": "node --check api/index.js && node --check lib/backend.mjs && node --check lib/mercado.mjs && node --check public/app.js && node --check lib/v8.mjs && node --check public/v8.mjs && node --check server.mjs && node --check public/pixel.mjs && node --check lib/v9.mjs && node --check public/admin-v9.mjs && node --check public/campanha.mjs && node --check public/campanha-oferta.mjs && node --check public/campanha-icones.mjs && node --check public/campanha-ui.mjs && node --check public/campanha-editor.mjs && node --check public/library.mjs && node --check lib/preview-image.mjs && node --check public/image-preview.mjs"
   },
   "dependencies": {
     "sharp": "0.35.6"
