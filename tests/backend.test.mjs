@@ -253,8 +253,20 @@ test('pedido de visitante pendente não dispara mensagem de acesso',async()=>{
  const f=fixture({guestCheckout:true,linked:true,payStatus:'created'});
  Object.assign(f.state.order,{guest_email:'aluno@example.com',customer_id:null});
  await f.backend.dispatch(webhook());
+ await f.backend.dispatch(req('purchase-access/resend',{email:'aluno@example.com',order},{cookie:''}));
  assert.equal(f.state.order.payment_status,'pending');
  assert.ok(!f.calls.some(c=>c.url.pathname==='/auth/v1/otp'));
+});
+test('reenvio recupera a aprovação do visitante quando o webhook não foi processado',async()=>{
+ const f=fixture({guestCheckout:true,linked:true,mail:true});
+ Object.assign(f.state.order,{guest_email:'aluno@example.com',customer_id:null});
+ const unmatched=await f.backend.dispatch(req('purchase-access/resend',{email:'outro@example.com',order},{cookie:''}));
+ assert.ok(!f.calls.some(c=>c.url.hostname==='api.mercadopago.com'));
+ const recovered=await f.backend.dispatch(req('purchase-access/resend',{email:'aluno@example.com',order},{cookie:''}));
+ assert.deepEqual(recovered.data,unmatched.data);
+ assert.equal(f.state.order.payment_status,'approved');
+ assert.ok(f.state.order.guest_email_sent_at);
+ assert.equal(f.calls.filter(c=>c.url.hostname==='api.resend.com').length,1);
 });
 test('link de compra verifica o e-mail antes de associar pedidos ao usuário',async()=>{
  const f=fixture({guestCheckout:true});

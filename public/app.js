@@ -88,6 +88,7 @@ function guestReceipt(params){
   <p>${failed?'Volte aos materiais para tentar pagar novamente.':'O link para baixar seus PDFs chega por e-mail assim que o Mercado Pago confirmar o pagamento.'}</p>
   ${!failed&&order?`<section class="receipt-resend">
    <h2>Precisa de outro link?</h2>
+   <p>Informe o e-mail da compra para consultar o pagamento e receber o link de acesso.</p>
    <form data-form="purchase-access-resend" method="post" class="receipt-form">
     <input type="hidden" name="order" value="${esc(order)}">
     <div class="receipt-controls">
