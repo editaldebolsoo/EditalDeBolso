@@ -29,7 +29,7 @@ function productArt(ctx, pages = false) {
   const right = sheets[pages ? 3 : 2] || sheets.find(a => a !== left) || left;
   const loading = pages ? 'lazy' : 'eager';
   const face = `<span class="cover-type"><b>EDITAL DE BOLSO</b><strong>${esc(p.name)}</strong><small>${esc(p.org || 'Material digital')}</small></span>`;
-  const sheet = (asset, side) => asset ? img(asset, 'product-sheet sheet-' + side, loading)
+  const sheet = (asset, side) => asset ? img(asset, 'product-sheet sheet-' + side, loading, false)
     : `<span class="product-sheet sheet-${side} paper-lines"></span>`;
   return `<div class="product-art product-art--${pages ? 'pages' : 'hero'}" role="img" aria-label="${esc(s.badge || p.name)} · ${book ? 'material digital' : 'capa ilustrativa'}">
     ${sheet(left, 'left')}${sheet(right, 'right')}
@@ -90,7 +90,7 @@ function pain({p, s, rich}) {
 
 function carousel(ctx, assets, scenes = false) {
   if (!assets.length) return '';
-  const {p, s, assetUrl, esc} = ctx;
+  const {p, s, assetUrl, displayUrl, esc} = ctx;
   const single = assets.length === 1;
   // Cada metade da faixa cobre a largura inteira até em catálogos com duas páginas.
   const repeat = single ? 1 : Math.ceil(4 / assets.length);
@@ -99,7 +99,7 @@ function carousel(ctx, assets, scenes = false) {
     Array.from({length:repeat}, (_, n) => assets.map(asset => {
       const name = esc(caption(asset));
       const duplicate = clone || n > 0;
-      const image = `<img alt="${duplicate ? '' : name}" width="1055" height="1492" loading="lazy" decoding="async" src="${esc(assetUrl(asset))}">`;
+      const image = `<img alt="${duplicate ? '' : name}" width="1055" height="1492" loading="lazy" decoding="async" src="${esc(displayUrl(asset))}">`;
       if (scenes) return `<article class="auto-scene"${duplicate ? ' aria-hidden="true"' : ''}><div class="study-scene scene-0">
         <div class="scene-topline">${esc(s.scenesLabel || p.org || 'Edital de Bolso')}<span>${esc(s.scenesBadge || 'REVISÃO VISUAL')}</span></div>
         <div class="scene-device">${image}</div><div class="scene-caption">${name}<small>Composição ilustrativa · material digital</small></div>
@@ -147,7 +147,7 @@ function features({l, s, rich, cta}) {
   </div></section>`;
 }
 
-function comparison({l, s, gallery, images, assetUrl, rich, esc, cta}) {
+function comparison({l, s, gallery, images, displayUrl, rich, esc, cta}) {
   const text = l.sales_compare?.body && images.get(l.sales_compare.asset);
   if (!text && gallery.length < 2) return '';
   const right = text || gallery[1];
@@ -157,14 +157,14 @@ function comparison({l, s, gallery, images, assetUrl, rich, esc, cta}) {
     ${s.compareHeading ? `<small>${rich(s.compareHeading)}</small>` : ''}
     ${l.sales_compare.body.split(/\n+/).filter(Boolean).map(line => `<p>${rich(line)}</p>`).join('')}
     ${s.compareFooter ? `<footer>${rich(s.compareFooter)}</footer>` : ''}
-  </div>` : `<img class="comp-img" loading="lazy" alt="${esc(labelLeft)}" src="${esc(assetUrl(gallery[0]))}">`;
+  </div>` : `<img class="comp-img" loading="lazy" alt="${esc(labelLeft)}" src="${esc(displayUrl(gallery[0]))}">`;
   return `<section class="sec sec--cream2" id="comparacao"><div class="wrap">
     <div class="sec-head" data-reveal>
       <h2>${rich(s.compareTitle || (text ? 'O mesmo assunto em dois formatos.' : 'Compare duas páginas do material.'))}</h2>
       <p>${rich(s.compareIntro || 'Arraste a linha para os lados para ver cada página.')}</p>
     </div>
     <div class="comp" data-reveal style="--p:42%">
-      <img class="comp-img" src="${esc(assetUrl(right))}" alt="${esc(caption(right))}" loading="lazy" decoding="async">
+      <img class="comp-img" src="${esc(displayUrl(right))}" alt="${esc(caption(right))}" loading="lazy" decoding="async">
       <div class="comp-corte">${left}</div>
       <span class="comp-rot comp-rot--esq" aria-hidden="true">${esc(labelLeft)}</span>
       <span class="comp-rot comp-rot--dir" aria-hidden="true">${esc(labelRight)}</span>
@@ -222,8 +222,9 @@ export function campaignPage({p, config, draft, purchaseUrl, esc, cash, kind}) {
   const contents = String(p.includes_text || '').split('\n').map(line => line.trim()).filter(Boolean);
   const modules = array(l.sales_modules).length ? l.sales_modules : contents.map(title => ({title}));
   const assetUrl = a => '/api/preview?product=' + encodeURIComponent(p.id) + '&asset=' + encodeURIComponent(a.id) + (draft ? '&draft=1' : '');
+  const displayUrl = a => assetUrl(a) + (draft ? '' : '&display=1');
   const img = (a, cls = '', loading = 'lazy', priority = false) =>
-    `<img${cls ? ` class="${cls}"` : ''} src="${esc(assetUrl(a))}" alt="" loading="${loading}"${priority ? ' fetchpriority="high"' : ''} decoding="async">`;
+    `<img${cls ? ` class="${cls}"` : ''} src="${esc(displayUrl(a))}" alt="" loading="${loading}"${priority ? ' fetchpriority="high"' : ' fetchpriority="low"'} decoding="async">`;
   const rich = text => esc(text).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
   const cta = (label, target = '#oferta', classes = 'btn') =>
     `<a href="${esc(target)}" class="${classes}">${esc(label)} <span class="arr" aria-hidden="true">→</span></a>`;
@@ -232,7 +233,7 @@ export function campaignPage({p, config, draft, purchaseUrl, esc, cash, kind}) {
     brand:draft ? logo : `<a class="edb-brand" href="/">${logo}</a>`,
     p, l, s, config, draft, purchaseUrl, scope, facts, contents, modules, images, gallery, volumes, cover, mobile,
     title:l.sales_headline || l.commercial_title || p.name || 'Material digital',
-    samples, bonuses, esc, rich, cash, assetUrl, cta, visible, img, check, icon,
+    samples, bonuses, esc, rich, cash, assetUrl, displayUrl, cta, visible, img, check, icon,
     canBuy:!draft && config.paymentsEnabled && count > 0,
     hasSamples:visible('gallery') && (gallery.length || samples.length),
     art:() => collection(ctx), pagesArt:() => productArt(ctx, true)
