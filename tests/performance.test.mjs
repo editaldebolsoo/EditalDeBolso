@@ -26,3 +26,7 @@ test('admin initialization skips public catalog and keeps server authorization',
  assert.match(app,/Promise\.all\(\[ensureAdmin\(\),request\('security\/status'\)\]\)/);
  assert.match(app,/if\(page!=='admin'\|\|!me\?\.admin\|\|me\.id!==account\)return/);
 });
+
+test('cart is not pruned before the authoritative catalog loads',()=>{
+ assert.match(read('app.js'),/function safeCart\(\)\{if\(catalogReady\)cart=cart\.filter/);
+});
