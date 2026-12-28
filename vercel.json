@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "buildCommand": "node --input-type=module -e \"import fs from 'node:fs'; const s=Buffer.from(fs.readFileSync('package-lock.json')).toString('base64'); for(let i=0;i<s.length;i+=1000)console.log('LOCKPART '+i+' '+s.slice(i,i+1000));\" && npm run check && npm test",
+  "buildCommand": "npm run check && npm test",
   "outputDirectory": "public",
   "rewrites": [
     {
@@ -85,6 +85,5 @@
       "maxDuration": 60,
       "includeFiles": "public/index.html"
     }
-  },
-  "installCommand": "npm install --no-audit --no-fund"
+  }
 }
