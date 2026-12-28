@@ -247,12 +247,23 @@ test('confirmação personalizada lista os materiais pagos e contém link de uso
  assert.deepEqual(authLink.body,{email:'aluno@example.com',type:'magiclink'});
  const [sent]=f.calls.filter(c=>c.url.hostname==='api.resend.com');
  assert.deepEqual(sent.body.to,['aluno@example.com']);
- assert.match(sent.body.subject,/Compra confirmada/);
- assert.match(sent.body.html,/Obrigado pela compra/);
- assert.match(sent.body.html,/Resumo/);
- assert.match(sent.body.html,/Combo &lt;4 bônus&gt;/);
- assert.match(sent.body.text,/29,90/);
- assert.ok(sent.body.text.includes(env.APP_URL+'/?purchase_access=1&order='+order+'#token_hash='));
+ assert.equal(sent.body.subject,'[Teste] Compra confirmada | Edital de Bolso');
+ assert.ok(sent.body.html.includes(`<img src="${env.APP_URL}/campanha/edital-de-bolso.png" alt="Edital de Bolso"`));
+ assert.match(sent.body.html,/<h1[^>]*>Compra confirmada<\/h1>/);
+ assert.match(sent.body.html,/Obrigado pela compra\./);
+ assert.match(sent.body.text,/Obrigado pela compra\./);
+ assert.match(sent.body.html,/>Abrir minha biblioteca<\/a>/);
+ assert.match(sent.body.html,/Resumo do pedido/);
+ assert.match(sent.body.html,/>Resumo<\/th>/);
+ assert.match(sent.body.html,/>Combo &lt;4 bônus&gt;<\/th>/);
+ assert.match(sent.body.html,/<strong>R\$\s29,90<\/strong>/);
+ assert.match(sent.body.text,/Total pago: R\$\s29,90/);
+ const accessUrl=env.APP_URL+'/?purchase_access=1&order='+order+'#token_hash=example_token_hash_length_over_32_characters';
+ const orderUrl=env.APP_URL+'/?return=success&guest=1&order='+order;
+ for(const url of [accessUrl,orderUrl]){
+  assert.ok(sent.body.html.includes(`href="${url.replaceAll('&','&amp;')}"`));
+  assert.ok(sent.body.text.includes(url));
+ }
  assert.ok(!f.calls.some(c=>c.url.pathname==='/auth/v1/otp'));
  assert.ok(f.state.order.guest_email_sent_at);
 });
