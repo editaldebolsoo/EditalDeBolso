@@ -61,7 +61,7 @@ function applyStoreConfig(next){
  $('payment-title').textContent=config.paymentsEnabled?'Compra protegida':'Atendimento direto';
  $('payment-trust').textContent=config.paymentsEnabled?(test?'Ambiente de homologação':'Pagamento via Mercado Pago'):'Equipe Edital de Bolso';
  const seller=config.seller||{};
- if(seller.name)$('seller').textContent=[seller.name,seller.document,seller.address,seller.email].filter(Boolean).join(' · ');
+ if(seller.name)$('seller').textContent=seller.name;
  if(seller.email){
   $('support-faq').textContent='Atendimento: '+seller.email+'. Informe o número do pedido, se houver.';
   $('support-email').textContent=seller.email;
