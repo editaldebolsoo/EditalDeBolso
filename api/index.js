@@ -16,6 +16,7 @@ export default async function handler(req,res){
   if(result.stream){
    res.setHeader('Content-Type',result.contentType);
    res.setHeader('Cache-Control',result.cacheControl);
+   if(Number.isSafeInteger(result.contentLength)&&result.contentLength>=0)res.setHeader('Content-Length',result.contentLength);
    await pipeline(Readable.fromWeb(result.stream),res);
    return;
   }
