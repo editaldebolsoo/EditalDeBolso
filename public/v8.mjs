@@ -1,3 +1,4 @@
+import {imagePreview} from './image-preview.mjs';
 import {campaignImages,campaignPage} from './campanha.mjs';
 import {setupSales} from './campanha-ui.mjs';
 import {createBrowserMarketing} from './pixel.mjs';
@@ -86,10 +87,10 @@ export function landingMarkup(p,config={},draft=false,purchaseUrl=productPath(p)
      </div>
    </div>
    <div class="v8-visual">
-     ${cover?`<img class="v8-cover" src="${esc(href(cover))}" alt="Capa de ${esc(title)}" fetchpriority="high" decoding="async">`:`<div class="v8-placeholder"><small>EDITAL DE BOLSO</small><h2>${esc(title)}</h2><small>Material digital em PDF</small></div>`}
+     ${cover?`<img class="v8-cover" src="${esc(imagePreview(href(cover)))}" alt="Capa de ${esc(title)}" fetchpriority="high" decoding="async">`:`<div class="v8-placeholder"><small>EDITAL DE BOLSO</small><h2>${esc(title)}</h2><small>Material digital em PDF</small></div>`}
    </div>
  </div>`+
- section('Veja por dentro',gallery.length?'<div class="v8-gallery">'+gallery.map(a=>'<a href="'+esc(href(a))+'" target="_blank" rel="noopener"><img src="'+esc(href(a))+'" alt="'+esc(a.name)+'" loading="lazy" decoding="async"><span>'+esc(a.name)+'</span></a>').join('')+'</div>':'')+
+ section('Veja por dentro',gallery.length?'<div class="v8-gallery">'+gallery.map(a=>'<a href="'+esc(href(a))+'" target="_blank" rel="noopener"><img src="'+esc(imagePreview(href(a)))+'" alt="'+esc(a.name)+'" loading="lazy" decoding="async"><span>'+esc(a.name)+'</span></a>').join('')+'</div>':'')+
  section('Amostras gratuitas',samples.length?samples.map(a=>'<a class="btn outline v8-sample" data-v8-sample="'+esc(p.id)+'" href="'+esc(href(a))+'" target="_blank" rel="noopener">'+esc(a.name)+' · abrir amostra</a>').join(''):'')+
  section('O que está incluso',list(String(p.includes_text||'').split('\n').filter(Boolean)))+
  section('Conteúdo programático',list(l.syllabus))+section('Por que estudar com este material?',list(l.benefits))+
