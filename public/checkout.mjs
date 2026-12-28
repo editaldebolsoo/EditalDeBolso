@@ -19,7 +19,7 @@ function orderSummary(product,items){
 }
 
 export function purchaseMarkup(product,{
- backUrl='/',paymentsEnabled=false,guestCheckout=false,account=null,owned=new Set(),selected=new Set(),authMode='signup',authEmail='',confirmation='',booting=false
+ backUrl='/',paymentsEnabled=false,guestCheckout=false,mode,account=null,owned=new Set(),selected=new Set(),authMode='signup',authEmail='',confirmation='',booting=false
 }={}){
  const title=product.landing?.commercial_title||product.name;
   const canPay=paymentsEnabled&&!owned.has(product.id);
@@ -58,6 +58,7 @@ export function purchaseMarkup(product,{
     <h1>Finalizar compra</h1>
     <div class="purchase-lead">${purchaseCover(product,true)}<p>${esc(title)}</p></div>
     ${paymentsEnabled?'':'<p class="notice">Pagamento indisponível no momento.</p>'}
+    ${canPay&&mode==='test'?'<p class="notice"><strong>Pagamento de teste.</strong> Faça a compra em uma janela anônima, sem entrar no Mercado Pago, e use um cartão de teste. Para simular uma aprovação, preencha o nome do titular com <strong>APRO</strong>.</p>':''}
     ${owned.has(product.id)?'<div class="notice">Este material já está na sua biblioteca. <button class="purchase-text-button" type="button" data-page="library">Abrir biblioteca</button></div>':''}
     <div class="purchase-layout" ${booting?'inert aria-busy="true"':''}>
       <div class="purchase-details">
@@ -106,8 +107,9 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
  }
 
  function render(){
+  const {paymentsEnabled,guestCheckout,mode}=getConfig();
   root.innerHTML=purchaseMarkup(product,{
-   backUrl,paymentsEnabled:getConfig().paymentsEnabled,guestCheckout:getConfig().guestCheckout,account:getAccount(),owned,selected,authMode,authEmail,confirmation
+   backUrl,paymentsEnabled,guestCheckout,mode,account:getAccount(),owned,selected,authMode,authEmail,confirmation
   });
  }
 
@@ -128,8 +130,9 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
   const draft=readDraft();
   selected=new Set(draft.product===id&&Array.isArray(draft.items)?draft.items.filter(item=>product.bumps.some(option=>option.id===item)):[]);
   const initialLayout=initialProduct&&root.querySelector('.purchase-layout[inert]');
+  const {paymentsEnabled,guestCheckout,mode}=getConfig();
   if(initialLayout&&!selected.size&&!getAccount()&&authMode==='signup'&&
-     initialProduct.paymentsEnabled===getConfig().paymentsEnabled&&initialProduct.guestCheckout===getConfig().guestCheckout){
+     initialProduct.paymentsEnabled===paymentsEnabled&&initialProduct.guestCheckout===guestCheckout&&initialProduct.mode===mode){
    initialLayout.removeAttribute('inert');
    initialLayout.removeAttribute('aria-busy');
   }else await refreshAccount();

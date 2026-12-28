@@ -137,11 +137,10 @@ async function init(){
   const accountRequest=request('me?ownership=1').catch(()=>null);
   try{
    if(!earlyCheckout)await health;
-   const paymentsEnabled=config.paymentsEnabled;
-   const guestCheckout=config.guestCheckout;
+   const {paymentsEnabled,guestCheckout,mode}=config;
    const item=await purchase.show(id,location.href,initial);
    if(paymentsEnabled)void consent.then(()=>page==='purchase'&&v8.event('AddToCart',id,item));
-   void health.then(()=>{if(page==='purchase'&&(paymentsEnabled!==config.paymentsEnabled||guestCheckout!==config.guestCheckout))void purchase.refreshAccount()}).catch(()=>{});
+   void health.then(()=>{if(page==='purchase'&&(paymentsEnabled!==config.paymentsEnabled||guestCheckout!==config.guestCheckout||mode!==config.mode))void purchase.refreshAccount()}).catch(()=>{});
    const account=await accountRequest;
    if(page==='purchase'&&account&&!me){
     me=account;

@@ -159,6 +159,7 @@ test('checkout inclui o formulário de oito caracteres e os adicionais no HTML i
  assert.match(html,/data-form="purchase-account"/);
  assert.match(html,/minlength="8"/);
  assert.match(html,/Combo extra/);
+ assert.match(html,/janela anônima, sem entrar no Mercado Pago/);
  assert.match(html,/Resumo do pedido/);
  assert.match(html,/inert aria-busy="true"/);
  assert.ok(html.includes('src="/api/preview?product='+a+'&amp;asset='+c+'" alt="" width="48" height="60" decoding="async" fetchpriority="high"'));
@@ -197,12 +198,13 @@ test('o filtro de concursos agrupa materiais e ordena as opções',()=>{
 test('checkout de visitante mostra apenas o e-mail e habilita o botão de pagamento',async()=>{
  const {purchaseMarkup}=await import('../public/checkout.mjs');
  const product={id:a,name:'Resumos',price_cents:1990,bumps:[{id:b,name:'Combo',price_cents:2490}]};
- const html=purchaseMarkup(product,{paymentsEnabled:true,guestCheckout:true});
+ const html=purchaseMarkup(product,{paymentsEnabled:true,guestCheckout:true,mode:'live'});
  assert.match(html,/E-mail para receber o acesso/);
  assert.match(html,/form="purchase-pay" required/);
  assert.doesNotMatch(html,/name="password"/);
  assert.match(html,/<button class="btn primary" type="submit" *>Ir para o Mercado Pago/);
  assert.match(html,/data-purchase-addon/);
+ assert.doesNotMatch(html,/Pagamento de teste|janela anônima/);
  const returning=purchaseMarkup(product,{paymentsEnabled:true,guestCheckout:true,authMode:'login'});
  assert.match(returning,/name="password"/);
  assert.match(returning,/Continuar só com e-mail/);
