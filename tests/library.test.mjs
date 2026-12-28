@@ -15,6 +15,9 @@ test('biblioteca oferece downloads individuais, por material e da biblioteca',()
  assert.match(markup,/data-library-archive="resumos"/);
  assert.match(markup,/data-library-archive=""/);
  assert.match(markup,/Continuar pagamento/);
+ const live=libraryMarkup({products,orders},{mode:'live',paymentsEnabled:true},()=>'<span>Pendente</span>',()=>'Automático','orders');
+ assert.match(live,/Você ainda não tem pedidos/);
+ assert.doesNotMatch(live,/Teste|Continuar pagamento/);
 });
 
 test('ZIP guarda PDFs de mesmo nome sem sobrescrever e cria pastas por material',async()=>{

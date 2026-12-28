@@ -50,7 +50,9 @@ function orderCard(order,config,statusBadge,accessLabel){
  </details>`;
 }
 
-export function libraryMarkup({products,orders},config,statusBadge,accessLabel,section='materials'){
+export function libraryMarkup(data,config,statusBadge,accessLabel,section='materials'){
+ const {products}=data;
+ const orders=data.orders.filter(order=>order.payment_mode===config.mode);
  const totalFiles=products.reduce((total,product)=>total+product.materials.length,0);
  const materialsOpen=section==='materials';
  return `<div class="library-toolbar">
