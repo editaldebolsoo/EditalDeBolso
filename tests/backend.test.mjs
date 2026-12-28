@@ -274,6 +274,14 @@ test('código da compra exige o e-mail correspondente ao pedido aprovado',async(
  await assert.rejects(()=>f.backend.dispatch(req('purchase-access/verify',{code:key,order},{cookie:''})),{status:400});
  assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('/edb_claim_guest_orders')));
 });
+test('produção mantém checkout de visitante ativo por padrão e respeita desativação explícita',async()=>{
+ const production={...env,MP_MODE:'live',SELLER_NAME:'Edital de Bolso',SELLER_DOCUMENT:'documento',SELLER_ADDRESS:'endereço',SUPPORT_EMAIL:'suporte@example.com',POLICY_URL:'https://edital.example.com/politica.html'};
+ const fetcher=async()=>response([]);
+ const active=await createBackend(production,fetcher).dispatch(req('health'));
+ assert.equal(active.data.guestCheckout,true);
+ const inactive=await createBackend({...production,EDB_GUEST_CHECKOUT_ENABLED:'false'},fetcher).dispatch(req('health'));
+ assert.equal(inactive.data.guestCheckout,false);
+});
 test('visitante bloqueado enquanto a compra sem conta está desativada',async()=>{
  const f=fixture();
  await assert.rejects(()=>f.backend.dispatch(req('checkout',{

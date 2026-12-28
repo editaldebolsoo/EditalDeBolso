@@ -101,6 +101,10 @@ dialog{max-width:calc(100% - 24px);max-height:90vh;max-height:90dvh;overscroll-b
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 /* Brand mascot and new free study sample */
+.nav .store-header-brand{background:var(--navy);border-radius:8px;padding:2px 4px}
+.store-logo{width:188px;height:auto}
+.footer-brand .store-footer-brand{margin-left:-12px}
+@media(max-width:380px){.store-logo{width:156px}}
 .editorial-cover{cursor:default;text-align:left;padding:clamp(12px,2vw,24px);display:flex;flex-direction:column;justify-content:space-between;color:var(--navy);background:var(--cream);border:0;box-shadow:0 22px 38px #0006}
 .editorial-cover:hover{transform:rotate(7deg)}
 .editorial-cover-brand{display:flex;align-items:center;justify-content:space-between;font-weight:850;font-size:clamp(8px,1vw,11px);letter-spacing:.4px;border-bottom:2px solid var(--orange);padding-bottom:8px}.editorial-cover-brand span{color:#b3411d;font-size:20px}
