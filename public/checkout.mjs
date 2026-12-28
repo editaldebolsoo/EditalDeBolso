@@ -80,6 +80,7 @@ export function purchaseMarkup(product,{
             <p class="error-message" role="alert"></p>
           </form>
           <p class="sub">${account||guest?'Escolha o meio de pagamento no Mercado Pago.':'Entre na sua conta para continuar ao pagamento.'}</p>`:''}
+        <p class="sub"><a href="/politica.html" target="_blank" rel="noopener">Política de compra e reembolso</a></p>
       </section>
     </div>`;
 }

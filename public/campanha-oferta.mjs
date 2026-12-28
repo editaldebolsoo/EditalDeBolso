@@ -222,7 +222,7 @@ function footer({s, rich, esc, brand}, email) {
     <p class="rodape-legal">${rich(s.disclaimer || 'Material de estudo independente, sem vínculo com o órgão ou com a banca organizadora. Consulte sempre o edital oficial do concurso.')}</p>
     <p class="rodape-topo">© ${new Date().getFullYear()} · <a href="/">EDITAL DE BOLSO</a> · Todos os direitos reservados.</p>
     <p class="rodape-links">
-      <button type="button" data-act="info">Privacidade e atendimento</button> ·
+      <a href="/politica.html">Compra, reembolso e privacidade</a> ·
       <a href="/cookies.html">Política de cookies</a> ·
       <button type="button" data-act="cookie-settings">Preferências de cookies</button>
     </p>
