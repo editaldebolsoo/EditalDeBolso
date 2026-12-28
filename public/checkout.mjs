@@ -1,9 +1,10 @@
+import {imagePreview} from './image-preview.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const cash=cents=>currency.format(cents/100);
 function purchaseCover(item,primary=false){
  if(!item.cover_url)return '';
- return `<img class="purchase-cover" src="${esc(item.cover_url)}" alt="" width="48" height="60" decoding="async" ${primary?'fetchpriority="high"':'loading="lazy"'}>`;
+ return `<img class="purchase-cover" src="${esc(imagePreview(item.cover_url,480))}" alt="" width="48" height="60" decoding="async" ${primary?'fetchpriority="high"':'loading="lazy"'}>`;
 }
 const field=(label,name,type,value,attributes)=>`<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${attributes}></label>`;
 const availableAddons=(product,owned)=>product.bumps.filter(item=>!owned.has(item.id));
