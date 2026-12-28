@@ -1,6 +1,5 @@
 import {campaignImages,campaignPage} from './campanha.mjs';
 import {setupSales} from './campanha-ui.mjs';
-import {landingEditor,parseLanding} from './campanha-editor.mjs';
 import {createBrowserMarketing} from './pixel.mjs';
 // UI V8 — no dependency, no trackers on administrative screens.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -173,8 +172,9 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   for(const id of selected)if(!choices.some(item=>item.id===id))options.push([id,'Material indisponível']);
   return '<fieldset class="wide purchase-admin-options"><legend>Adicionais da compra</legend><p class="sub">Até três materiais da loja, oferecidos pelo preço do catálogo.</p>'+[0,1,2].map(index=>select('Adicional '+(index+1),'bump_product',options,selected[index]||'')).join('')+'</fieldset>';
  }
- function editLanding(id){
+ async function editLanding(id){
   const product=adminProduct(id);
+  const {landingEditor}=await import('./campanha-editor.mjs');
   modal(landingEditor(product,bumpFields(product)));
  }
  function assets(id){
@@ -205,9 +205,9 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   await request('admin/preview-finish',{...payload,path:signed.path});
  }
  async function campaign(id){const p=adminProduct(id),d=await request('marketing/admin/pixel?product='+encodeURIComponent(id));modal('<h2>Marketing e campanhas</h2><p class="sub">'+esc(p.name)+' · '+(d.enabled?'Marketing habilitado no servidor':'Rastreamento publicitário desativado no servidor')+'</p><form data-form="v8-pixel" data-id="'+esc(id)+'"><div class="form-grid">'+select('Configuração do pixel','mode',[['default','Pixel padrão'],['custom','Pixel autorizado'],['disabled','Desativar rastreamento']],d.mode)+select('Pixel personalizado','pixel',[['','Nenhum'],...d.allowed.map(x=>[x,x])],d.pixel_id||'')+'<button type="submit" class="btn dark wide">Salvar pixel</button></div>'+error+'</form><hr><h3>Link do criativo para este material</h3><p class="sub">Use um identificador por criativo. O material desta página será o principal da oferta. Use letras, números, hífen, ponto e sublinhado.</p><form data-form="v8-campaign" data-id="'+esc(id)+'"><div class="form-grid">'+keys.map(k=>input(campaignFields[k],k,'','text','maxlength="120" '+(['utm_campaign','utm_content'].includes(k)?'required':''))).join('')+'<button type="submit" class="btn primary wide">Gerar link</button></div>'+error+'</form><label class="field">Link para divulgação<input id="v8-campaign-link" readonly value="'+esc(buildCampaign(location.origin,p,{}))+'"></label>'+button('Copiar link','v8-copy-campaign'))}
- function preview(id,form){
+ async function preview(id,form){
   const p=adminProduct(id);
-  const landing=form?parseLanding(new FormData(form)):p.landing;
+  const landing=form?(await import('./campanha-editor.mjs')).parseLanding(new FormData(form)):p.landing;
   const product={...p,landing,assets:p.edb_preview_assets||[]};
   const markup=salesMarkup(product,getConfig(),true);
   const bar=document.createElement('div');
@@ -265,17 +265,18 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   if(a==='v8-try'){
    const form=document.querySelector('form[data-form="v8-landing"]');
    if(form?.dataset.id===id&&form.reportValidity()){
-    try{preview(id,form)}
+    try{await preview(id,form)}
     catch(e){form.querySelector('.error-message').textContent=e.message;throw e}
    }
    return true;
   }
-  if(a==='v8-reject'){await choose(false,false);return true}if(a==='v8-landing'){editLanding(id);return true}if(a==='v8-assets'){assets(id);return true}if(a==='v8-preview'){preview(id);return true}if(a==='v8-campaign'){await campaign(id);return true}if(a==='v8-copy-campaign'){const el=document.getElementById('v8-campaign-link');el.select();try{await navigator.clipboard.writeText(el.value);toast('Link copiado.')}catch{toast('Selecione e copie o link.')}return true}
+  if(a==='v8-reject'){await choose(false,false);return true}if(a==='v8-landing'){await editLanding(id);return true}if(a==='v8-assets'){assets(id);return true}if(a==='v8-preview'){await preview(id);return true}if(a==='v8-campaign'){await campaign(id);return true}if(a==='v8-copy-campaign'){const el=document.getElementById('v8-campaign-link');el.select();try{await navigator.clipboard.writeText(el.value);toast('Link copiado.')}catch{toast('Selecione e copie o link.')}return true}
   if(a==='v8-remove-asset'){const [product,asset]=id.split('|');if(confirm('Remover esta amostra da página?')){await request('admin/preview-remove',{product,asset});await reloadAdmin();assets(product)}return true}return false
  }
  async function submit(kind,id,d,form){
   if(kind==='v8-consent'){await choose(d.analytics==='on',d.marketing==='on');return true}
   if(kind==='v8-landing'){
+   const {parseLanding}=await import('./campanha-editor.mjs');
    await request('admin/landing',{product:id,landing:parseLanding(form)});
    close();await reloadAdmin();toast('Apresentação salva.');return true;
   }
