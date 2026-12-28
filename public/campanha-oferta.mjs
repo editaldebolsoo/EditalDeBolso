@@ -58,7 +58,7 @@ function contentsBlock({p, l, s, facts, modules, rich, check}, artwork) {
   </div></section>`;
 }
 
-function bonusBlock({esc, rich, assetUrl, check, s}, bonuses) {
+function bonusBlock({esc, rich, displayUrl, check, s}, bonuses) {
   if (!bonuses.length) return '';
   const single = bonuses.length === 1;
   return `<section class="sec sec--cream2"><div class="wrap">
@@ -72,7 +72,7 @@ function bonusBlock({esc, rich, assetUrl, check, s}, bonuses) {
       return `<article class="bonus-card" data-reveal>
         <div class="top">
           <span class="bonus-num">BÔNUS ${twoDigits(i)}</span>
-          ${bonus.asset ? `<img alt="${esc(bonus.title)}" loading="lazy" decoding="async" src="${esc(assetUrl(bonus.asset))}">` : ''}
+          ${bonus.asset ? `<img alt="${esc(bonus.title)}" loading="lazy" decoding="async" src="${esc(displayUrl(bonus.asset))}">` : ''}
         </div>
         <div class="body">
           <h3>${rich(bonus.title)}</h3>
