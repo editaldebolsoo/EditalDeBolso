@@ -1,3 +1,4 @@
+import {imagePreview} from './image-preview.mjs';
 // Blocos de venda compartilhados pela prévia do painel e pelas páginas públicas.
 const rows = value => Array.isArray(value) ? value : [];
 const twoDigits = i => String(i + 1).padStart(2, '0');
@@ -72,7 +73,7 @@ function bonusBlock({esc, rich, assetUrl, check, s}, bonuses) {
       return `<article class="bonus-card" data-reveal>
         <div class="top">
           <span class="bonus-num">BÔNUS ${twoDigits(i)}</span>
-          ${bonus.asset ? `<img alt="${esc(bonus.title)}" loading="lazy" decoding="async" src="${esc(assetUrl(bonus.asset))}">` : ''}
+          ${bonus.asset ? `<img alt="${esc(bonus.title)}" loading="lazy" decoding="async" src="${esc(imagePreview(assetUrl(bonus.asset)))}">` : ''}
         </div>
         <div class="body">
           <h3>${rich(bonus.title)}</h3>
@@ -94,7 +95,7 @@ function extrasBlock({p, canBuy, cash, esc}) {
   return `<div class="edb-sales-extras">
     <h3>Adicionais opcionais no checkout</h3>
     <ul>${extras.map(item => `<li>
-      ${item.cover_url ? `<img src="${esc(item.cover_url)}" alt="" width="58" height="76" loading="lazy" decoding="async">` : ''}
+      ${item.cover_url ? `<img src="${esc(imagePreview(item.cover_url,480))}" alt="" width="58" height="76" loading="lazy" decoding="async">` : ''}
       <div><h4>${esc(item.name)}</h4>${item.description ? `<p>${esc(item.description)}</p>` : ''}</div>
       <strong>+ ${cash(item.price_cents)}</strong>
     </li>`).join('')}</ul>
