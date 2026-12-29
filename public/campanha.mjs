@@ -67,6 +67,7 @@ function hero(ctx) {
         ${benefits.length ? `<ul class="bullets">${benefits.map(line => `<li>${check}<span>${rich(line)}</span></li>`).join('')}</ul>` : ''}
         ${cta(s.cta || 'QUERO MEU MATERIAL', hasSamples ? '#previas' : '#oferta', 'btn btn--lg hero-cta')}
         <div class="uso-linha"><span class="uso-icon" aria-hidden="true">${icon('read')}</span><p>${rich(note)}</p></div>
+        ${p.org === 'ANPD' && !ctx.draft ? '<p><a href="/anpd.html">Ver todos os cargos da ANPD</a></p>' : ''}
       </div>
     </div></header>`;
 }
