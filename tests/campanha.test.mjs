@@ -60,6 +60,26 @@ test('marca e itens incluídos se mantêm separados dos adicionais e de outros c
   assert.doesNotMatch(salesMarkup(product()),/NO COMBO/);
 });
 
+test('sumário da ANPD separa apostilas e apresenta a página ao lado do tema', () => {
+  const p = product();
+  p.org = 'ANPD';
+  p.landing.syllabus = [
+    '**Núcleo comum**', 'Língua Portuguesa · pág. 4',
+    '**Específicos • Direito**', 'Direito Constitucional · pág. 4',
+    '**LGPD · Volume 1**', 'Bases legais · pág. 11'
+  ];
+  const html = salesMarkup(p);
+  const syllabus = html.match(/<details class="sales-syllabus sales-syllabus--grouped">[\s\S]+?<\/details>/u)?.[0];
+  assert.ok(syllabus);
+  assert.deepEqual([...syllabus.matchAll(/<h3>(.*?)<\/h3>/gu)].map(match => match[1]),
+    ['Núcleo comum', 'Específicos • Direito', 'LGPD · Volume 1']);
+  assert.match(syllabus, /<span>Bases legais<\/span><span class="sales-syllabus-page">pág\. 11<\/span>/u);
+  assert.doesNotMatch(syllabus, /recv-list/u);
+
+  p.landing.syllabus = ['Língua Portuguesa'];
+  assert.match(salesMarkup(p), /<summary>Ver conteúdo programático<\/summary>/u);
+});
+
 test('capas, cenas e bônus ficam separados das amostras e dos PDFs', () => {
   const p=product(), html=salesMarkup(p);
   const preview=html.slice(html.indexOf('id="previas"'),html.indexOf('class="feat-grid"'));

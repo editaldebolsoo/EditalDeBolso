@@ -885,6 +885,56 @@ body:has(#landing:not(.hidden) .edb-sales) > .cookie-notice {
   font-weight: 600;
   color: var(--navy);
 }
+.edb-sales .sales-syllabus--grouped {
+  max-width: 860px;
+  margin: 18px auto 0;
+  border: 1px solid var(--cream-2);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  text-align: left;
+}
+.edb-sales .sales-syllabus--grouped summary {
+  padding: 16px clamp(16px, 3vw, 24px);
+}
+.edb-sales .sales-syllabus-books {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 clamp(12px, 3vw, 24px) clamp(12px, 3vw, 24px);
+}
+.edb-sales .sales-syllabus-book {
+  padding: 14px 16px;
+  border: 1px solid var(--cream-2);
+  border-radius: 12px;
+}
+.edb-sales .sales-syllabus-book h3 {
+  margin: 0 0 8px;
+  color: var(--navy);
+  font-size: 17px;
+  line-height: 1.35;
+}
+.edb-sales .sales-syllabus-book ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.edb-sales .sales-syllabus-book li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--cream-2);
+  color: var(--navy);
+  font-size: 15px;
+}
+.edb-sales .sales-syllabus-page {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .edb-sales .sales-syllabus-books { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Bônus */
 .edb-sales .bonus-tease { text-align: center; margin-bottom: 14px; }

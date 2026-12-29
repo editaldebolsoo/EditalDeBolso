@@ -33,11 +33,36 @@ function audience({l, s, rich, check}) {
   </div></section>`;
 }
 
+function groupedSyllabus(syllabus, rich) {
+  const groups = [];
+  for (const line of syllabus) {
+    const heading = /^\*\*(.+)\*\*$/u.exec(line);
+    if (heading) {
+      groups.push({title:heading[1], topics:[]});
+      continue;
+    }
+    const topic = /^(.+?)\s*·\s*pág\.\s*(\d+)$/u.exec(line);
+    if (!topic || !groups.length) return '';
+    groups.at(-1).topics.push({title:topic[1], page:topic[2]});
+  }
+  if (!groups.length || groups.some(group => !group.topics.length)) return '';
+  return `<details class="sales-syllabus sales-syllabus--grouped">
+    <summary>Ver sumário das apostilas</summary>
+    <div class="sales-syllabus-books">
+      ${groups.map(({title, topics}) => `<section class="sales-syllabus-book">
+        <h3>${rich(title)}</h3>
+        <ul>${topics.map(({title, page}) => `<li><span>${rich(title)}</span><span class="sales-syllabus-page">pág. ${page}</span></li>`).join('')}</ul>
+      </section>`).join('')}
+    </div>
+  </details>`;
+}
+
 function contentsBlock({p, l, s, facts, modules, rich, check}, artwork) {
   const syllabus = rows(l.syllabus);
   if (!modules.length && !syllabus.length && !s.contentsIntro && !s.contentsTitle && !s.contentsBadge) return '';
   const intro = s.contentsIntro || p.description;
   const items = modules.length ? modules : syllabus.map(title => ({title}));
+  const grouped = p.org === 'ANPD' && modules.length ? groupedSyllabus(syllabus, rich) : '';
   return `<section class="sec" id="conteudo"><div class="wrap">
     <div class="sec-head" data-reveal><h2>${rich(s.contentsTitle || 'O que você recebe')}</h2></div>
     <div class="receive-card" data-reveal>
@@ -49,12 +74,13 @@ function contentsBlock({p, l, s, facts, modules, rich, check}, artwork) {
         ${items.length ? `<ul class="recv-list">${items.map(({title, description}) =>
           `<li>${check}<span>${rich(title)}${description ? ` — ${rich(description)}` : ''}</span></li>`
         ).join('')}</ul>` : ''}
-        ${modules.length && syllabus.length ? `<details class="sales-syllabus">
+        ${!grouped && modules.length && syllabus.length ? `<details class="sales-syllabus">
           <summary>${syllabus.some(item => /· pág\. \d+$/u.test(item)) ? 'Ver sumário das apostilas' : 'Ver conteúdo programático'}</summary>
           <ul class="recv-list">${syllabus.map(item => `<li>${check}<span>${rich(item)}</span></li>`).join('')}</ul>
         </details>` : ''}
       </div>
     </div>
+    ${grouped}
   </div></section>`;
 }
 
