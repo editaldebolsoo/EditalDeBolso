@@ -148,14 +148,15 @@ function features({l, s, rich, cta}) {
   </div></section>`;
 }
 
-function comparison({l, s, gallery, images, displayUrl, rich, esc, cta}) {
+function comparison({p, l, s, gallery, images, displayUrl, rich, esc, cta}) {
   const text = l.sales_compare?.body && images.get(l.sales_compare.asset);
   if (!text && gallery.length < 2) return '';
   const right = text || gallery[1];
   const labelLeft = text ? 'Texto corrido' : caption(gallery[0]);
   const labelRight = s.compareLabel || (text ? 'Material em PDF' : caption(right));
-  const left = text ? `<div class="comp-img comparison-text">
-    ${s.compareHeading ? `<small>${rich(s.compareHeading)}</small>` : ''}
+  const anpd = p.org === 'ANPD';
+  const left = text ? `<div class="comp-img comparison-text${anpd ? ' comparison-text--anpd' : ''}">
+    ${s.compareHeading ? (anpd ? `<h3>${rich(s.compareHeading)}</h3>` : `<small>${rich(s.compareHeading)}</small>`) : ''}
     ${l.sales_compare.body.split(/\n+/).filter(Boolean).map(line => `<p>${rich(line)}</p>`).join('')}
     ${s.compareFooter ? `<footer>${rich(s.compareFooter)}</footer>` : ''}
   </div>` : `<img class="comp-img" loading="lazy" alt="${esc(labelLeft)}" src="${esc(displayUrl(gallery[0]))}">`;
