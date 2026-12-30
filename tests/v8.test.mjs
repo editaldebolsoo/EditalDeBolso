@@ -46,7 +46,93 @@ test('V8 rotina protegida exige segredo e nenhuma chamada externa é realizada',
 test('V8 integração mantém validação de origem da V7',async()=>{const backend=createBackend({APP_URL:'https://edital.example.com'},async()=>{throw Error('unexpected')});await assert.rejects(()=>backend.dispatch({url:'/api/marketing/consent',method:'POST',body:{analytics:true,marketing:true},headers:{origin:'https://evil.example.com','content-type':'application/json'}}),{status:403})});
 
 import {createBrowserMarketing,groupedParams} from '../public/pixel.mjs';
-test('V8 SDK não carrega sem consentimento, flag de navegador ou no admin',async()=>{
+test('Pixel antes da escolha libera só o navegador e respeita recusa, expiração e bloqueio por produto',async()=>{
+ const env={
+  SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test',SUPABASE_PUBLISHABLE_KEY:'test',
+  EDB_MARKETING_ENABLED:'true',EDB_BROWSER_PIXEL_ENABLED:'true',META_GRAPH_API_VERSION:'v24.0',
+  META_PIXEL_ID:'123456',META_PIXEL_TOKENS_JSON:'{"123456":"test","234567":"test"}'
+ };
+ let choice=null,mode='custom';
+ const db=async path=>{
+  if(path.startsWith('edb_marketing_consent'))return choice?[choice]:[];
+  if(path.startsWith('edb_marketing_pixel?mode='))return [];
+  if(path.startsWith('edb_marketing_pixel'))return [{mode,pixel_id:'234567'}];
+  if(path.startsWith('products?'))return [{id:a,active:true}];
+  throw Error(path);
+ };
+ const api=createV8({env,db});
+ const get=async(path,headers={})=>{
+  const input=req(path,undefined,headers);
+  input.route=path.split('?')[0];
+  return (await api.route(input)).data;
+ };
+ const product='marketing/pixel?product='+a;
+ const fresh=await get('marketing/consent');
+ assert.equal(fresh.pixelBeforeChoice,true);
+ assert.equal(fresh.decided,false);
+ assert.equal(fresh.site_pixel_id,'123456');
+ assert.equal(fresh.marketing,false);
+ assert.equal((await get('marketing/consent',{cookie:'edb_mc=invalid'})).pixelBeforeChoice,false);
+ assert.equal(fresh.analytics,false);
+ assert.equal((await get(product)).pixel_id,'234567');
+ mode='disabled';
+ assert.equal((await get(product)).pixel_id,null);
+ mode='default';
+ const headers={cookie:'edb_mc='+c};
+ for(choice of [null,{...consent,marketing:false},{...consent,expires_at:approved}, {...consent,version:'old'}]){
+  const state=await get('marketing/consent',headers);
+  assert.equal(state.pixelBeforeChoice,false);
+  assert.equal(state.site_pixel_id,null);
+  assert.equal((await get(product,headers)).pixel_id,null);
+ }
+ choice=consent;
+ assert.equal((await get('marketing/consent',headers)).site_pixel_id,'123456');
+ assert.equal((await get(product,headers)).pixel_id,'123456');
+});
+test('PageView da home dispara uma vez antes da escolha, sem UTMs de pedido ou reenvio no aceite',async()=>{
+ const scripts=[],w={location:{pathname:'/',search:'?utm_source=meta'}};
+ const d={createElement:()=>({}),head:{append:s=>scripts.push(s)}};
+ const t=createBrowserMarketing({w,d,request:()=>assert.fail('Home não depende de um produto')});
+ const prefs={marketing:false,browserPixelEnabled:true,decided:false,pixelBeforeChoice:true,site_pixel_id:'123456'};
+ t.configure(prefs);
+ assert.equal(await t.pageView(),true);
+ assert.deepEqual(t.context(),{});
+ t.configure({...prefs,decided:true,marketing:true,pixelBeforeChoice:false});
+ await t.pageView();
+ assert.equal(scripts.length,1);
+ assert.deepEqual(w.fbq.queue.filter(x=>x[0]==='trackSingle').map(x=>[...x]),[['trackSingle','123456','PageView',{}]]);
+});
+test('Home sem pixel padrão, sessão privada, recusa e GPC não carregam o SDK',async()=>{
+ const w={location:{pathname:'/',search:''},navigator:{}},d={head:{append:()=>assert.fail()},createElement:()=>({})};
+ const t=createBrowserMarketing({w,d});
+ const fresh={marketing:false,browserPixelEnabled:true,decided:false,pixelBeforeChoice:true,site_pixel_id:'123456'};
+ for(const patch of [{site_pixel_id:null},{browserPixelEnabled:false},{decided:true},{pixelBeforeChoice:false}]){
+  t.configure({...fresh,...patch});assert.equal(await t.pageView(),false);
+ }
+ t.configure(fresh);
+ for(const query of ['?view=account','?purchase_access=1','?return=success','?type=recovery&token_hash=private','?produto='+a]){
+  w.location.search=query;assert.equal(await t.pageView(),false);
+ }
+ w.location.search='';w.navigator.globalPrivacyControl=true;t.configure(fresh);
+ assert.equal(await t.pageView(),false);
+});
+test('Recusa descarta a fila do SDK e invalida requisições de produto em andamento',async()=>{
+ let finish;
+ const w={location:{pathname:'/material/x',search:''}},d={cookie:'',createElement:()=>({}),head:{append:()=>{}}};
+ const t=createBrowserMarketing({w,d,request:()=>new Promise(resolve=>{finish=resolve})});
+ const p={id:a,price_cents:1990};
+ t.configure({marketing:false,browserPixelEnabled:true,pixelBeforeChoice:true,decided:false});
+ const view=t.action('PageView',[p]);
+ finish({pixel_id:'123456'});
+ assert.equal(await view,true);
+ const pending=t.action('ViewContent',[p]);
+ t.stop();
+ finish({pixel_id:'123456'});
+ assert.equal(await pending,false);
+ assert.deepEqual(w.fbq.queue.map(q=>[...q]),[['consent','revoke']]);
+ assert.equal(await t.action('AddToCart',[p]),false);
+});
+test('V8 SDK bloqueado sem configuração, com flag desligada ou no admin',async()=>{
  const calls=[],scripts=[],storage=new Map(),w={location:{pathname:'/material/x',search:'?utm_source=meta'},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}},d={cookie:'',createElement:()=>({}),head:{append:s=>scripts.push(s)}};
  const t=createBrowserMarketing({w,d,request:async(path)=>{calls.push(path);return {pixel_id:'123456'}}}),p={id:a,price_cents:1990};
  await t.action('ViewContent',[p]);t.configure({marketing:true,browserPixelEnabled:false});await t.action('ViewContent',[p]);assert.equal(calls.length,0);assert.equal(scripts.length,0);

@@ -48,7 +48,7 @@ O webhook envia o link somente após aprovação verificada no Mercado Pago. A t
 
 ### Cookies e privacidade
 
-`public/cookies.html` documenta as tecnologias necessárias. O aviso não é um aceite de marketing, nem existe carregamento de cookies opcionais nesta versão. Antes de adicionar Meta Pixel, analytics ou qualquer tracker, implementar consentimento granular prévio, recusa equivalente, revogação e registro de escolhas; não carregar scripts opcionais até consentimento válido. Completar identificação do controlador e canal de atendimento antes de produção comercial. Revisar política geral, bases legais, retenção e prestadores.
+O aviso de privacidade e as preferências da loja são descritos em `public/cookies.html`. Com as flags de marketing e do Pixel do navegador habilitadas, o Pixel mede a vitrine antes da primeira escolha e para em caso de recusa. A home usa o único Pixel personalizado dos materiais ativos. Quando há vários ou nenhum, usa `META_PIXEL_ID` se autorizado. O Pixel de cada material respeita a configuração do admin. Análise interna e conversões de compras via servidor exigem autorizações explícitas nas categorias correspondentes.
 
 ## V6 — nova vitrine editorial
 
