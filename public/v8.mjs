@@ -1,6 +1,6 @@
 import {campaignImages,campaignPage} from './campanha.mjs';
 import {setupSales} from './campanha-ui.mjs';
-import {createBrowserMarketing} from './pixel.mjs';
+import {getBrowserConsent} from './consent-banner.mjs';
 // UI V8 — no dependency, no trackers on administrative screens.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cash=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n||0)/100);
@@ -106,7 +106,8 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
  let releaseSales=()=>{};
  function bindSales(){releaseSales();releaseSales=setupSales(root())}
  let prefs={decided:false,analytics:false,marketing:false,available:{analytics:false,marketing:false}},active=null,draft=false;
- const marketing=createBrowserMarketing({request});
+ const consentController=getBrowserConsent(),marketing=consentController.marketing;
+ consentController.subscribe(next=>{prefs=next;if(!prefs.analytics)drop()});
  const root=()=>document.getElementById('landing-content');
  const storageKey='edb_analytics_session_v2';
  const cookieChoiceKey='edb_cookie_choice';
@@ -126,34 +127,10 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   return {analytics_session:s.id,analytics_utm:cleanUTM(s.utm)}
  }
  async function event(name,product,suppliedItem){if(draft||!uid(product)||location.pathname==='/admin')return;const item=suppliedItem||(active?.id===product?active:getProducts().find(x=>x.id===product));const tasks=[];if(prefs.analytics)tasks.push((async()=>{const c=context();if(c.analytics_session)await request('marketing/analytics/event',{event:name,product,session:c.analytics_session,utm:c.analytics_utm},false)})());if(item&&prefs.marketing){if(name==='ViewContent')tasks.push((async()=>{if(!marketing.sitePixel())await marketing.action('PageView',[item],location.pathname);await marketing.action(name,[item],location.pathname)})());else tasks.push(marketing.action(name,[item]))}await Promise.allSettled(tasks)}
- async function init(){
-  try{prefs=await request('marketing/consent',undefined,false)}catch{}
-  if(!prefs.analytics)drop();
-  marketing.configure(prefs);
-  await marketing.pageView().catch(()=>{});
-  if(prefs.decided)rememberCookieChoice();
-  document.getElementById('cookie-notice').hidden=prefs.decided||(!prefs.available.analytics&&!prefs.available.marketing&&hasCookieChoice())||location.pathname==='/admin';
-  if(prefs.analytics&&location.pathname!=='/admin')context();
- }
+ async function init(){await consentController.start();if(prefs.analytics&&location.pathname!=='/admin')context()}
  function settings(){modal('<h2>Preferências de privacidade</h2><p class="sub">Escolha separadamente. Recusar não altera o acesso aos materiais.</p><form data-form="v8-consent"><div class="cookie-category"><strong>Essenciais</strong><small>Sessão, carrinho e segurança. Sempre disponíveis.</small></div><label class="cookie-category"><strong><input type="checkbox" name="analytics" '+(prefs.analytics?'checked ':'')+(!prefs.available.analytics?'disabled':'')+'> Análise interna</strong><small>Medição por sessão, material e campanha. '+(!prefs.available.analytics?'Ainda desativada.':'Opcional.')+'</small></label><label class="cookie-category"><strong><input type="checkbox" name="marketing" '+(prefs.marketing?'checked ':'')+(!prefs.available.marketing?'disabled':'')+'> Marketing</strong><small>Atribuição de anúncios e conversões Meta. '+(!prefs.available.marketing?'Ainda desativado.':'Opcional.')+'</small></label><p class="sub">Alterar as opções revoga o consentimento anterior e elimina os eventos internos ligados a ele. Dados já enviados à Meta não são apagados automaticamente.</p><div class="row">'+button('Rejeitar opcionais','v8-reject')+'<button class="btn dark" type="submit">Salvar preferências</button></div>'+error+'</form><a href="/cookies.html">Política de cookies</a>')}
  async function choose(analytics,marketingAllowed){
-  const hadSDK=marketing.loaded();
-  const {available,decided}=prefs;
-  marketing.stop();
-  drop();
-  prefs={...prefs,analytics:false,marketing:false};
-  if(available.analytics||available.marketing||decided){
-   prefs=await request('marketing/consent',{analytics,marketing:marketingAllowed},false);
-  }
-  rememberCookieChoice();
-  marketing.configure(prefs);
-  if(hadSDK){location.reload();return}
-  document.getElementById('cookie-notice').hidden=true;
-  close();
-  toast('Preferências atualizadas.');
-  if(prefs.analytics)context();
-  await marketing.pageView().catch(()=>{});
-  if(active&&!draft)await event('ViewContent',active.id);
+  await consentController.choose(analytics,marketingAllowed);close();toast('Preferências atualizadas.');if(prefs.analytics)context();if(active&&!draft)await event('ViewContent',active.id);
  }
  async function show(id,sales=false){
   if(!uid(id))throw Error('Material indisponível.');
@@ -322,5 +299,5 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   }
  });
 
- return {init,settings,choose,show,event,hydrate(product){active=product;draft=false;view('landing');bindSales()},context:()=>({...context(),...marketing.context()}),pixelLoaded:marketing.loaded,async checkoutEvent(ids,key,items=getProducts().filter(x=>ids.includes(x.id))){if(!prefs.marketing||draft)return;await Promise.race([marketing.action('InitiateCheckout',items,key).catch(()=>{}),new Promise(r=>setTimeout(r,1400))])},act,submit,dashboardHtml,leave(){releaseSales();active=null;draft=false},productPath}
+ return {init,settings,choose,show,event,hydrate(product){active=product;draft=false;view('landing');bindSales()},context:()=>({...context(),...marketing.context()}),pixelLoaded:marketing.loaded,async checkoutEvent(ids,key,items=getProducts().filter(x=>ids.includes(x.id))){if(!prefs.marketing||draft)return;await Promise.race([(async()=>{await marketing.action('InitiateCheckout',items,key);await marketing.waitForSdk()})().catch(()=>{}),new Promise(r=>setTimeout(r,2000))])},act,submit,dashboardHtml,leave(){releaseSales();active=null;draft=false},productPath}
 }

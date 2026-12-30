@@ -120,3 +120,10 @@ dialog{max-width:calc(100% - 24px);max-height:90vh;max-height:90dvh;overscroll-b
 @media(max-width:900px){.v93-sk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.v93-tabs button,.v93-actions .btn,.v93-more summary{min-height:44px}.v93-tabs{gap:5px}.v93-menu{position:static;width:100%;box-shadow:none;margin-top:5px}.v93-more[open]{flex-basis:100%}.v93-more[open] summary{width:100%}.v93-more{margin-left:0}}
 @media(max-width:650px){.v93-toolbar{flex-wrap:wrap}.v93-product{padding:14px}.v93-file-icon{width:34px;height:45px}.v93-product-main{gap:9px}.v93-product-description h3{font-size:16px}.v93-product-price strong{font-size:16px}.v93-tabs button{font-size:12px;padding:7px 9px}.v93-actions .btn{flex:1 1 95px}.v93-more{flex:1 1 95px}.v93-more summary{text-align:center}.v93-confirm-actions .btn{flex:1}}
 @media(prefers-reduced-motion:reduce){.v93-skeleton i,.v93-skeleton b,.v93-placeholder i,.v93-placeholder b,.v93-loadingbar{animation:none!important}}
+
+/* Consent must stay above the campaign sticky CTA and work before app hydration. */
+body > #cookie-notice[hidden]{display:none!important}
+body > #cookie-notice:not([hidden]){position:fixed!important;z-index:1000!important;bottom:max(12px,env(safe-area-inset-bottom,0px))!important;left:12px!important;right:12px!important;display:flex!important;align-items:center;max-height:60dvh;overflow:auto;isolation:isolate;box-shadow:0 8px 32px #14253a40}
+#cookie-notice [data-consent-choice]{border:1px solid #8293a5;background:#fff;color:#14253a;min-height:44px}
+#cookie-notice [data-consent-error]{color:#9d2525;font-weight:650}
+@media(max-width:720px){body > #cookie-notice:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr);padding:14px;gap:8px}#cookie-notice .cookie-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#cookie-notice .cookie-actions [data-act="cookie-settings"]{grid-column:1/-1}#cookie-notice p{font-size:12px;line-height:1.45}}

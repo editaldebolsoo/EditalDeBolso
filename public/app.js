@@ -109,6 +109,7 @@ function renderReceipt(content){
 }
 
 async function init(){
+ const consent=v8.init().catch(()=>{});
  const params=new URLSearchParams(location.search);
  const purchaseAccess=params.get('purchase_access')==='1';
  const guestReturn=params.has('return')&&params.get('guest')==='1';
@@ -133,7 +134,6 @@ async function init(){
  const earlyCheckout=checkout&&!recovering&&typeof initial?.paymentsEnabled==='boolean';
  if(earlyCheckout)applyStoreConfig({...config,databaseConfigured:true,paymentsEnabled:initial.paymentsEnabled,guestCheckout:initial.guestCheckout===true,mode:initial.mode});
  const health=request('health').then(applyStoreConfig);
- const consent=v8.init().catch(()=>{});
  if(checkout&&!recovering){
   const accountRequest=request('me?ownership=1').catch(()=>null);
   try{
