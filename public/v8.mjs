@@ -125,13 +125,14 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   }
   return {analytics_session:s.id,analytics_utm:cleanUTM(s.utm)}
  }
- async function event(name,product,suppliedItem){if(draft||!uid(product)||location.pathname==='/admin')return;const item=suppliedItem||(active?.id===product?active:getProducts().find(x=>x.id===product));const tasks=[];if(prefs.analytics)tasks.push((async()=>{const c=context();if(c.analytics_session)await request('marketing/analytics/event',{event:name,product,session:c.analytics_session,utm:c.analytics_utm},false)})());if(item&&prefs.marketing){if(name==='ViewContent')tasks.push((async()=>{await marketing.action('PageView',[item],location.pathname);await marketing.action(name,[item],location.pathname)})());else tasks.push(marketing.action(name,[item]))}await Promise.allSettled(tasks)}
+ async function event(name,product,suppliedItem){if(draft||!uid(product)||location.pathname==='/admin')return;const item=suppliedItem||(active?.id===product?active:getProducts().find(x=>x.id===product));const tasks=[];if(prefs.analytics)tasks.push((async()=>{const c=context();if(c.analytics_session)await request('marketing/analytics/event',{event:name,product,session:c.analytics_session,utm:c.analytics_utm},false)})());if(item&&prefs.marketing){if(name==='ViewContent')tasks.push((async()=>{if(!marketing.sitePixel())await marketing.action('PageView',[item],location.pathname);await marketing.action(name,[item],location.pathname)})());else tasks.push(marketing.action(name,[item]))}await Promise.allSettled(tasks)}
  async function init(){
   try{prefs=await request('marketing/consent',undefined,false)}catch{}
   if(!prefs.analytics)drop();
   marketing.configure(prefs);
+  await marketing.pageView().catch(()=>{});
   if(prefs.decided)rememberCookieChoice();
-  document.getElementById('cookie-notice').hidden=prefs.decided||hasCookieChoice()||location.pathname==='/admin';
+  document.getElementById('cookie-notice').hidden=prefs.decided||(!prefs.available.analytics&&!prefs.available.marketing&&hasCookieChoice())||location.pathname==='/admin';
   if(prefs.analytics&&location.pathname!=='/admin')context();
  }
  function settings(){modal('<h2>Preferências de privacidade</h2><p class="sub">Escolha separadamente. Recusar não altera o acesso aos materiais.</p><form data-form="v8-consent"><div class="cookie-category"><strong>Essenciais</strong><small>Sessão, carrinho e segurança. Sempre disponíveis.</small></div><label class="cookie-category"><strong><input type="checkbox" name="analytics" '+(prefs.analytics?'checked ':'')+(!prefs.available.analytics?'disabled':'')+'> Análise interna</strong><small>Medição por sessão, material e campanha. '+(!prefs.available.analytics?'Ainda desativada.':'Opcional.')+'</small></label><label class="cookie-category"><strong><input type="checkbox" name="marketing" '+(prefs.marketing?'checked ':'')+(!prefs.available.marketing?'disabled':'')+'> Marketing</strong><small>Atribuição de anúncios e conversões Meta. '+(!prefs.available.marketing?'Ainda desativado.':'Opcional.')+'</small></label><p class="sub">Alterar as opções revoga o consentimento anterior e elimina os eventos internos ligados a ele. Dados já enviados à Meta não são apagados automaticamente.</p><div class="row">'+button('Rejeitar opcionais','v8-reject')+'<button class="btn dark" type="submit">Salvar preferências</button></div>'+error+'</form><a href="/cookies.html">Política de cookies</a>')}
@@ -151,6 +152,7 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   close();
   toast('Preferências atualizadas.');
   if(prefs.analytics)context();
+  await marketing.pageView().catch(()=>{});
   if(active&&!draft)await event('ViewContent',active.id);
  }
  async function show(id,sales=false){
