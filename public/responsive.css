@@ -101,7 +101,7 @@ dialog{max-width:calc(100% - 24px);max-height:90vh;max-height:90dvh;overscroll-b
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 /* Brand mascot and new free study sample */
-.nav .store-header-brand{background:var(--navy);border-radius:8px;padding:2px 4px}
+.store-header-brand img{width:clamp(162px,51vw,236px);height:auto}
 .store-logo{width:188px;height:auto}
 .footer-brand .store-footer-brand{margin-left:-12px}
 @media(max-width:380px){.store-logo{width:156px}}
