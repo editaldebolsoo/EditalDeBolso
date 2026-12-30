@@ -125,11 +125,12 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   }
   return {analytics_session:s.id,analytics_utm:cleanUTM(s.utm)}
  }
- async function event(name,product,suppliedItem){if(draft||!uid(product)||location.pathname==='/admin')return;const item=suppliedItem||(active?.id===product?active:getProducts().find(x=>x.id===product));const tasks=[];if(prefs.analytics)tasks.push((async()=>{const c=context();if(c.analytics_session)await request('marketing/analytics/event',{event:name,product,session:c.analytics_session,utm:c.analytics_utm},false)})());if(item&&prefs.marketing){if(name==='ViewContent')tasks.push((async()=>{await marketing.action('PageView',[item],location.pathname);await marketing.action(name,[item],location.pathname)})());else tasks.push(marketing.action(name,[item]))}await Promise.allSettled(tasks)}
+ async function event(name,product,suppliedItem){if(draft||!uid(product)||location.pathname==='/admin')return;const item=suppliedItem||(active?.id===product?active:getProducts().find(x=>x.id===product));const tasks=[];if(prefs.analytics)tasks.push((async()=>{const c=context();if(c.analytics_session)await request('marketing/analytics/event',{event:name,product,session:c.analytics_session,utm:c.analytics_utm},false)})());if(item&&prefs.marketing){if(name==='ViewContent')tasks.push((async()=>{if(!marketing.global())await marketing.action('PageView',[item],location.pathname);await marketing.action(name,[item],location.pathname)})());else tasks.push(marketing.action(name,[item]))}await Promise.allSettled(tasks)}
  async function init(){
   try{prefs=await request('marketing/consent',undefined,false)}catch{}
   if(!prefs.analytics)drop();
   marketing.configure(prefs);
+  await marketing.pageView().catch(()=>{});
   if(prefs.decided)rememberCookieChoice();
   document.getElementById('cookie-notice').hidden=prefs.decided||hasCookieChoice()||location.pathname==='/admin';
   if(prefs.analytics&&location.pathname!=='/admin')context();
@@ -151,6 +152,7 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   close();
   toast('Preferências atualizadas.');
   if(prefs.analytics)context();
+  await marketing.pageView().catch(()=>{});
   if(active&&!draft)await event('ViewContent',active.id);
  }
  async function show(id,sales=false){
@@ -205,7 +207,7 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   if(!r.ok)throw Error('Falha no envio.');
   await request('admin/preview-finish',{...payload,path:signed.path});
  }
- async function campaign(id){const p=adminProduct(id),d=await request('marketing/admin/pixel?product='+encodeURIComponent(id));modal('<h2>Marketing e campanhas</h2><p class="sub">'+esc(p.name)+' · '+(d.enabled?'Marketing habilitado no servidor':'Rastreamento publicitário desativado no servidor')+'</p><form data-form="v8-pixel" data-id="'+esc(id)+'"><div class="form-grid">'+select('Configuração do pixel','mode',[['default','Pixel padrão'],['custom','Pixel autorizado'],['disabled','Desativar rastreamento']],d.mode)+select('Pixel personalizado','pixel',[['','Nenhum'],...d.allowed.map(x=>[x,x])],d.pixel_id||'')+'<button type="submit" class="btn dark wide">Salvar pixel</button></div>'+error+'</form><hr><h3>Link do criativo para este material</h3><p class="sub">Use um identificador por criativo. O material desta página será o principal da oferta. Use letras, números, hífen, ponto e sublinhado.</p><form data-form="v8-campaign" data-id="'+esc(id)+'"><div class="form-grid">'+keys.map(k=>input(campaignFields[k],k,'','text','maxlength="120" '+(['utm_campaign','utm_content'].includes(k)?'required':''))).join('')+'<button type="submit" class="btn primary wide">Gerar link</button></div>'+error+'</form><label class="field">Link para divulgação<input id="v8-campaign-link" readonly value="'+esc(buildCampaign(location.origin,p,{}))+'"></label>'+button('Copiar link','v8-copy-campaign'))}
+ async function campaign(id){const p=adminProduct(id),d=await request('marketing/admin/pixel?product='+encodeURIComponent(id));modal('<h2>Marketing e campanhas</h2><p class="sub">'+esc(p.name)+' · '+(d.enabled?'Marketing habilitado no servidor':'Rastreamento publicitário desativado no servidor')+'</p>'+(d.single_pixel?'<p class="notice">Pixel geral único: '+esc(d.single_pixel)+'. Todos os materiais utilizam a configuração geral.</p>':'<form data-form="v8-pixel" data-id="'+esc(id)+'"><div class="form-grid">'+select('Configuração do pixel','mode',[['default','Pixel padrão'],['custom','Pixel autorizado'],['disabled','Desativar rastreamento']],d.mode)+select('Pixel personalizado','pixel',[['','Nenhum'],...d.allowed.map(x=>[x,x])],d.pixel_id||'')+'<button type="submit" class="btn dark wide">Salvar pixel</button></div>'+error+'</form>')+'<hr><h3>Link do criativo para este material</h3><p class="sub">Use um identificador por criativo. O material desta página será o principal da oferta. Use letras, números, hífen, ponto e sublinhado.</p><form data-form="v8-campaign" data-id="'+esc(id)+'"><div class="form-grid">'+keys.map(k=>input(campaignFields[k],k,'','text','maxlength="120" '+(['utm_campaign','utm_content'].includes(k)?'required':''))).join('')+'<button type="submit" class="btn primary wide">Gerar link</button></div>'+error+'</form><label class="field">Link para divulgação<input id="v8-campaign-link" readonly value="'+esc(buildCampaign(location.origin,p,{}))+'"></label>'+button('Copiar link','v8-copy-campaign'))}
  async function preview(id,form){
   const p=adminProduct(id);
   const landing=form?(await import('./campanha-editor.mjs')).parseLanding(new FormData(form)):p.landing;
