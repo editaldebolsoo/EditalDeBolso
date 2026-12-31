@@ -5,7 +5,8 @@ const mpLink='https://www.mercadopago.com.br/checkout/v1/redirect?order_id='+mpO
 const token='e30.'+Buffer.from(JSON.stringify({sub:user,amr:[{method:'password'}],session_id:key,exp:Math.floor(Date.now()/1000)+3600,aal:'aal1'})).toString('base64url')+'.test';
 const env={EDB_ADMIN_MFA_REQUIRED:'false',APP_URL:'https://edital.example.com',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'secret-service',SUPABASE_PUBLISHABLE_KEY:'public-key',MP_ACCESS_TOKEN:'mp-token',MP_WEBHOOK_SECRET:'webhook-secret',MP_COLLECTOR_ID:'123',PAYMENTS_ENABLED:'true',MP_MODE:'test'};
 const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
-function fixture({edge=false,missingOrigin=false,isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false,catalogProducts=[],guestCheckout=false,mail=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null,products:structuredClone(catalogProducts)};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/signup')return response({},201);if(p==='/auth/v1/otp')return response({});if(p==='/auth/v1/admin/generate_link')return response({hashed_token:'example_token_hash_length_over_32_characters'});if(u.hostname==='api.resend.com'&&p==='/emails')return response({id:other});if(p==='/auth/v1/verify'||p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/edb_admin_order_origin'))return response({ip:'2001:db8::7',recorded_at:'2026-12-31T10:00:00Z'});
+function fixture({liveReminder=false,edge=false,missingOrigin=false,isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false,catalogProducts=[],guestCheckout=false,mail=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null,products:structuredClone(catalogProducts)};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/signup')return response({},201);if(p==='/auth/v1/otp')return response({});if(p==='/auth/v1/admin/generate_link')return response({hashed_token:'example_token_hash_length_over_32_characters'});if(u.hostname==='api.resend.com'&&p==='/emails')return response({id:other});if(p==='/auth/v1/verify'||p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/edb_admin_order_origin'))return response({ip:'2001:db8::7',recorded_at:'2026-12-31T10:00:00Z'});
+ if(p.endsWith('/rpc/edb_reminder'))return response({});
  if(p.endsWith('/rpc/edb_coupon')){
   if(b.p_code!=='EDB2222222222')return response({ok:false});
   if(!b.p_args)return response({ok:true,subtotal:1990,discount:199,net:1791});
@@ -34,7 +35,7 @@ function fixture({edge=false,missingOrigin=false,isAdmin=false,owned=false,paySt
   return response(b.paths.map(path=>({path,signedURL:'/object/sign/materials/'+path+'?token=short'})).reverse());
  }
  if(p==='/v1/orders'&&method==='POST'){
-  return response({id:mpOrder,type:b.type,processing_mode:b.processing_mode,external_reference:b.external_reference,user_id:'123',currency:'BRL',total_amount:b.total_amount,checkout_url:mpLink},201);
+  return response({id:liveReminder?mpOrder.replace('TST',''):mpOrder,type:b.type,processing_mode:b.processing_mode,external_reference:b.external_reference,user_id:'123',currency:'BRL',total_amount:b.total_amount,checkout_url:mpLink},201);
  }
  if(p==='/v1/orders/'+mpOrder){
   return response({id:mpOrder,type:'online',processing_mode:'manual',external_reference:order,user_id:'123',currency:'BRL',total_amount:amount,total_paid_amount:amount,status:payStatus,status_detail:payStatus==='processed'?'accredited':payStatus,last_updated_date:'2026-12-23T10:00:00Z'});
@@ -52,7 +53,7 @@ function fixture({edge=false,missingOrigin=false,isAdmin=false,owned=false,paySt
  if(u.searchParams.get('id')==='eq.'+product)return response([{id:product,name:'Resumo',price_cents:1990,landing:{bump_product_ids:[offer.id]},materials:[{id:material}]}]);
  if(u.searchParams.get('id')==='in.('+offer.id+')')return response([offer]);
  return response([])
-}throw Error('Unexpected route: '+raw)};const backend=createBackend({...env,VERCEL:edge?'1':undefined,EDB_GUEST_CHECKOUT_ENABLED:guestCheckout===null?undefined:String(guestCheckout),...(mail?{RESEND_API_KEY:'test-resend',EDB_PURCHASE_EMAIL_FROM:'Edital de Bolso <compras@example.com>'}:{})},fake);return {state,calls,backend};}
+}throw Error('Unexpected route: '+raw)};if(liveReminder)state.order.payment_mode='live';const backend=createBackend({...env,...(liveReminder?{MP_MODE:'live',APP_URL:'https://editaldebolso.lbthub.com',VERCEL_ENV:'production',SELLER_NAME:'Demo',SELLER_DOCUMENT:'demo',SELLER_ADDRESS:'demo',SUPPORT_EMAIL:'shop@example.org',POLICY_URL:'https://example.org'}:{}),VERCEL:edge?'1':undefined,EDB_GUEST_CHECKOUT_ENABLED:guestCheckout===null?undefined:String(guestCheckout),...(mail?{RESEND_API_KEY:'test-resend',EDB_PURCHASE_EMAIL_FROM:'Edital de Bolso <compras@example.com>'}:{})},fake);return {state,calls,backend};}
 const req=(route,body,headers={})=>({url:'/api/'+route,method:body===undefined?'GET':'POST',body,headers:{origin:env.APP_URL,'content-type':'application/json',cookie:'edb_at='+token,...headers}});
 function webhook(body={type:'order',data:{id:mpOrder}},queryId=mpOrder){
  const ts=String(Math.floor(Date.now()/1000)),rid='request';
@@ -406,4 +407,27 @@ test('cliente comum não pode cadastrar cupom ou alterar indicadores',async()=>{
  const f=fixture();
  for(const op of ['create','internal','list'])await assert.rejects(f.backend.dispatch(req('admin/commercial',{op})),e=>e.status===403);
  assert.equal(f.calls.some(c=>c.url.pathname.endsWith('/edb_commercial')),false);
+});
+test('checkout automático respeita recusa, não inclui versões antigas nem reinscreve na retomada',async()=>{
+ for(const [choice,eligible] of [[{},false],[{reminder:true},false],[{reminder_notice:'v1'},false],[{reminder_notice:'v1',reminder_declined:true},false],[{reminder_notice:'v1',reminder_declined:false},true]]){
+  const f=fixture({liveReminder:true,mail:true});
+  const pay=opts=>f.backend.dispatch(req('checkout',{products:[product],key,...opts},{origin:'https://editaldebolso.lbthub.com'}));
+  const ops=()=>f.calls.filter(c=>c.url.pathname.endsWith('/rpc/edb_reminder')).map(c=>c.body.p_op);
+  assert.equal((await pay(choice)).status,201);
+  assert.deepEqual(ops(),eligible?['opt']:[]);
+  f.state.order.preference_id=mpOrder.replace('TST','');
+  await pay({reminder_notice:'v1',reminder_declined:true});
+  await pay({reminder_notice:'v1',reminder_declined:false});
+  assert.deepEqual(ops(),eligible?['opt','skip']:['skip']);
+ }
+});
+test('visitante segue ao pagamento com ou sem recusa, sem receber mensagem imediata',async()=>{
+ for(const declined of [true,false]){
+  const f=fixture({liveReminder:true,guestCheckout:true,mail:true,offer:{id:other,name:'Combo',price_cents:1000,materials:[{id:material}]}});
+  const payload={primary:product,products:[product],offered_products:[other],expected_total_cents:1990,key,guest_email:'aluno@example.org',reminder_notice:'v1',reminder_declined:declined};
+  const started=await f.backend.dispatch(req('checkout',payload,{cookie:'',origin:'https://editaldebolso.lbthub.com'}));
+  assert.equal(started.status,201);
+  assert.deepEqual(f.calls.filter(c=>c.url.pathname.endsWith('/rpc/edb_reminder')).map(c=>c.body.p_op),declined?[]:['opt']);
+  assert.ok(!f.calls.some(c=>c.url.host==='api.resend.com'));
+ }
 });

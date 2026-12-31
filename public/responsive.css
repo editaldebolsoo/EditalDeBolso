@@ -299,5 +299,6 @@ body:has(#cookie-notice:not([hidden])):not(:has(.policies)) footer {padding-bott
 .edb-help summary{padding-block:14px;font-weight:bold;cursor:pointer}
 .edb-help details{border-bottom:1px solid #d5dee7;padding-bottom:8px}
 
-label.edb-reminder{display:flex;align-items:flex-start;gap:10px;line-height:1.45;font-size:15px;margin:12px 0 16px;cursor:pointer;text-align:left}
-label.edb-reminder input[type=checkbox]{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:1px 0;padding:0;accent-color:#14253a}
+.edb-reminder{font-size:14px;line-height:1.45;color:inherit;margin:8px 0 12px;text-align:left;overflow-wrap:anywhere}
+.edb-reminder button[data-refuse]{display:inline-block;font:inherit;font-weight:600;color:inherit;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 0;width:auto;min-height:30px;white-space:normal}
+.edb-reminder button[data-refuse]:focus-visible{outline:2px solid currentColor;outline-offset:2px}

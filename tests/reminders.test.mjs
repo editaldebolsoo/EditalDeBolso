@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createBackend} from '../lib/backend.mjs';
-import {purchaseMarkup} from '../public/checkout.mjs';
+import {purchaseMarkup,reminderChoice,syncReminder,toggleReminder} from '../public/checkout.mjs';
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', mp='ORD01KS5AJ6HTK2HRQ3XJ3C2JCKP9';
 const env={APP_URL:'https://editaldebolso.lbthub.com',VERCEL_ENV:'production',MP_MODE:'live',PAYMENTS_ENABLED:'true',MP_ACCESS_TOKEN:'fake',MP_WEBHOOK_SECRET:'mock',MP_COLLECTOR_ID:'123',SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'mock',SUPABASE_PUBLISHABLE_KEY:'mock',SELLER_NAME:'mock',SELLER_DOCUMENT:'mock',SELLER_ADDRESS:'mock',SUPPORT_EMAIL:'example@example.org',POLICY_URL:'https://example.org',RESEND_API_KEY:'mock',EDB_PURCHASE_EMAIL_FROM:'shop@example.org'};
 const run=async(status,claim=true,options={})=>{
@@ -21,10 +21,10 @@ const run=async(status,claim=true,options={})=>{
  const r=await b.dispatch({url:'/api/cron/reminders',method:'GET',headers:{authorization:'Bearer '+id}});
  return {mail,ops,r:r.data};
 };
-test('lembrete opcional para convidado ou conta, desmarcado por padrão',()=>{
+test('aviso com recusa sem autorização prévia para convidado ou conta',()=>{
  for(const account of [null,{email:'test@example.org'}]){
  const html=purchaseMarkup({name:'Teste',price_cents:1990,id,bumps:[]},{paymentsEnabled:true,guestCheckout:true,account,reminders:true});
- assert.match(html,/data-reminder>/);assert.match(html,/24 horas/);assert.doesNotMatch(html,/checked[^>]*data-reminder|data-reminder[^>]*checked/);
+ assert.match(html,/data-reminder="notice-v1"/);assert.match(html,/24 horas/);assert.match(html,/Prefiro não receber/);assert.doesNotMatch(html,/Quero receber|type="checkbox" data-reminder/);
  }
 });
 test('apenas pedido em aberto e elegível gera mensagem com chave estável',async()=>{
@@ -48,4 +48,15 @@ test('itens com desconto e título escapado, sem recalcular preço pelo catálog
  const m=reminderEmail(args);
  assert.match(m.html,/Apostilas &lt;IBGE&gt;/);assert.match(m.html,/Flashcards/);assert.match(m.text,/25,02/);assert.match(m.html,/17,91/);assert.match(m.html,/7,11/);assert.match(m.html,/x=1&amp;y=2/);
  assert.throws(()=>reminderEmail({...args,total:2780}));assert.throws(()=>reminderEmail({...args,items:[]}));
+});
+test('sem aviso não agenda; a recusa acompanha a nova renderização e pode ser desfeita',()=>{
+ const button={},span={},box={dataset:{},querySelector:q=>q==='span'?span:button};
+ const root={querySelector:()=>box};
+ assert.deepEqual(reminderChoice({querySelector:()=>null}),{});
+ syncReminder(root);
+ assert.deepEqual(reminderChoice(root),{reminder_notice:'v1',reminder_declined:false});
+ toggleReminder(root);syncReminder(root);
+ assert.equal(reminderChoice(root).reminder_declined,true);
+ assert.equal(button.textContent,'Desfazer');
+ toggleReminder(root);assert.equal(reminderChoice(root).reminder_declined,false);
 });

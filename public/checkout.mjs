@@ -18,7 +18,42 @@ function orderSummary(product,items){
  };
 }
 
-export const reminderMarkup=()=>'<label class="edb-reminder"><input type="checkbox" data-reminder> <span>Quero um único lembrete por e-mail após 24 horas se eu não concluir a compra.</span></label>';
+const refusalKey='edb_no_reminder_v1';
+let refusalUntil=0;
+function refused(){
+ try{
+  const until=Number(globalThis.localStorage?.getItem(refusalKey));
+  if(until>Date.now())return true;
+  if(until)globalThis.localStorage.removeItem(refusalKey);
+ }catch{}
+ return refusalUntil>Date.now();
+}
+const notice='Se a compra ficar em aberto, podemos enviar um único lembrete por e-mail após 24 horas.';
+const declined='Você não receberá o lembrete deste pedido.';
+export const reminderMarkup=()=>'<div class="edb-reminder" data-reminder="notice-v1"><span role="status">'+notice+'</span> <button type="button" data-refuse>Prefiro não receber</button></div>';
+export function syncReminder(root){
+ const box=root.querySelector('[data-reminder="notice-v1"]');
+ if(!box)return;
+ const off=refused();
+ box.dataset.off=String(off);
+ box.querySelector('span').textContent=off?declined:notice;
+ box.querySelector('button').textContent=off?'Desfazer':'Prefiro não receber';
+}
+export function toggleReminder(root){
+ const box=root.querySelector('[data-reminder="notice-v1"]');
+ if(!box)return;
+ refusalUntil=box.dataset.off==='true'?0:Date.now()+30*86400000;
+ try{
+  if(refusalUntil)localStorage.setItem(refusalKey,String(refusalUntil));
+  else localStorage.removeItem(refusalKey);
+ }catch{}
+ syncReminder(root);
+}
+export function reminderChoice(root){
+ const box=root.querySelector('[data-reminder="notice-v1"]');
+ if(!box)return {};
+ return {reminder_notice:'v1',reminder_declined:box.dataset.off!=='false'||refused()};
+}
 export function purchaseMarkup(product,{
  backUrl='/',paymentsEnabled=false,guestCheckout=false,mode,account=null,owned=new Set(),selected=new Set(),authEmail='',booting=false,reminders=false
 }={}){
@@ -102,6 +137,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
   root.innerHTML=purchaseMarkup(product,{
    backUrl,paymentsEnabled,guestCheckout,mode,account:getAccount(),owned,selected,authEmail,reminders:getConfig().reminders
   });
+  syncReminder(root);
  }
 
  async function refreshAccount(){
@@ -124,6 +160,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
   const {paymentsEnabled,guestCheckout,mode}=getConfig();
   if(initialLayout&&!selected.size&&!getAccount()&&
      initialProduct.paymentsEnabled===paymentsEnabled&&initialProduct.guestCheckout===guestCheckout&&initialProduct.mode===mode){
+   syncReminder(root);
    initialLayout.removeAttribute('inert');
    initialLayout.removeAttribute('aria-busy');
   }else await refreshAccount();
@@ -154,11 +191,11 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
   const draft=readDraft();
   const key=draft.signature===signature&&draft.key?draft.key:crypto.randomUUID();
   saveDraft({product:product.id,items:[...selected],signature,key});
-  const options=[...root.querySelectorAll('[data-purchase-addon]')];
+  const options=[...root.querySelectorAll('[data-purchase-addon],[data-refuse]')];
   const apply=root.querySelector('[data-apply]');if(apply)apply.disabled=true;
   options.forEach(input=>{input.disabled=true});
   try{
-   const payment=await request('checkout',{products,primary:product.id,offered_products:offeredProducts,expected_total_cents:total,key,...promotion,...(root.querySelector('[data-reminder]')?.checked?{reminder:true}:{}),...(guest?{guest_email:guestEmail}:{}),...context()});
+   const payment=await request('checkout',{products,primary:product.id,offered_products:offeredProducts,expected_total_cents:total,key,...promotion,...reminderChoice(root),...(guest?{guest_email:guestEmail}:{}),...context()});
    await redirect(products,payment,items);
   }catch(error){
    if(error.status===401&&!getAccount())await refreshAccount();
