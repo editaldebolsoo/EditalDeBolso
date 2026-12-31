@@ -11,25 +11,22 @@
   <link rel="stylesheet" href="/style.css?v=9.2">
   <link rel="stylesheet" href="/responsive.css?v=9.5">
   <script type="module" src="/politica.mjs"></script>
+  <link rel="stylesheet" href="/politicas.css?v=1">
 </head>
 <body>
   <header><div class="wrap nav">
     <a class="brand store-header-brand" href="/"><img src="/campanha/edital-header.webp" width="1242" height="280" alt="Edital de Bolso"></a>
     <a class="btn outline small" href="/">Voltar à loja</a>
   </div></header>
-  <main class="wrap legal-page">
+  <main class="wrap legal-page policies">
+    <div class="revision">Atualizado em <time datetime="2026-12-31">31 de dezembro de 2026</time></div>
     <h1>Compra, reembolso e privacidade</h1>
-    <p>Consulte como comprar, acessar seus materiais e falar com a equipe do Edital de Bolso.</p>
-    <nav class="row" aria-label="Nesta página">
-      <a class="btn outline small" href="#compra">Compra e entrega</a>
-      <a class="btn outline small" href="#reembolso">Reembolsos</a>
-      <a class="btn outline small" href="#privacidade">Privacidade</a>
-    </nav>
-
+    <p>Veja como acessar seus PDFs, pedir um reembolso e exercer seus direitos sobre os dados que usamos na loja.</p>
+    <nav aria-label="Nesta página"><a href="#compra">Compra e entrega</a><a href="#reembolso">Reembolsos</a><a href="#privacidade">Privacidade</a><a href="#seguranca">Registro de IP</a><a href="#prazos">Prazos</a><a href="#direitos">Fale conosco</a></nav>
     <section class="panel" aria-labelledby="vendedor-titulo">
       <h2 id="vendedor-titulo">Identificação da loja</h2>
       <p><strong>Nome comercial</strong> Edital de Bolso</p>
-      <p hidden data-seller-field="name"><strong>Responsável</strong> <span></span></p>
+      <p hidden data-seller-field="name"><strong>Responsável pela loja e pelo tratamento de dados (controlador)</strong> <span></span></p>
       <p hidden data-seller-field="document"><strong>CPF ou CNPJ</strong> <span></span></p>
       <p hidden data-seller-field="address"><strong>Endereço</strong> <span></span></p>
       <p><strong>Atendimento</strong> <a data-policy-email href="mailto:contato@editaldebolso.lbthub.com">contato@editaldebolso.lbthub.com</a></p>
@@ -42,20 +39,57 @@
       <p>Se o link expirar, solicite outro na página de acompanhamento do pedido. Se precisar de ajuda para acessar um PDF ou relatar um problema, entre em contato com a equipe e informe o número do pedido, se tiver.</p>
     </section>
 
+    <section id="uso">
+      <h2>Uso dos materiais</h2>
+      <p>A compra dá acesso aos PDFs para estudo pessoal. Guarde o link de acesso só para você. Não revenda, publique ou distribua cópias sem autorização, respeitadas as exceções da <a href="https://www.planalto.gov.br/ccivil_03/leis/l9610.htm">Lei de Direitos Autorais</a>.</p>
+      <p>Os materiais apoiam sua preparação e não garantem aprovação. Consulte o edital oficial e suas retificações para conferir as regras e as datas da prova.</p>
+    </section>
+
     <section id="reembolso">
       <h2>Cancelamento e reembolso</h2>
       <p>Nas compras online, você pode exercer o direito de arrependimento em até sete dias contados da contratação ou do recebimento do produto ou serviço, conforme o caso. Os valores pagos são devolvidos nos termos do <a href="https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art49">art. 49 do Código de Defesa do Consumidor</a>.</p>
-      <p>Para solicitar o cancelamento ou reembolso, escreva para <a data-policy-email href="mailto:contato@editaldebolso.lbthub.com">contato@editaldebolso.lbthub.com</a> a partir do e-mail da compra. Se tiver, informe o número do pedido para facilitar a localização. O estorno é encaminhado pelo Mercado Pago, que disponibiliza o acompanhamento de acordo com o meio de pagamento.</p>
+      <p>Para solicitar o cancelamento ou reembolso, escreva para <a data-policy-email href="mailto:contato@editaldebolso.lbthub.com">contato@editaldebolso.lbthub.com</a> de preferência pelo e-mail da compra. Se perdeu o acesso a ele, avise a equipe para que possamos verificar o pedido por outro meio. Se tiver, informe o número do pedido para facilitar a localização. O estorno é encaminhado pelo Mercado Pago, que disponibiliza o acompanhamento de acordo com o meio de pagamento.</p>
       <p>O acesso aos materiais do pedido é encerrado após a confirmação do reembolso. Os demais direitos previstos na legislação de defesa do consumidor continuam aplicáveis.</p>
     </section>
 
     <section id="privacidade">
       <h2>Privacidade e dados pessoais</h2>
-      <p>Usamos os dados informados no cadastro ou no checkout, como o e-mail, para autenticar a conta, registrar o pedido, confirmar o pagamento, entregar os materiais e prestar atendimento. Registramos eventos técnicos necessários à segurança da conta e dos downloads.</p>
-      <p>Na criação do pedido, registramos, quando disponível, o endereço IP observado pela hospedagem, a data, a hora e o identificador do pedido. Usamos esses dados para prevenir fraudes, apurar incidentes e atender solicitações legalmente válidas. O IP pode corresponder a uma rede compartilhada ou a um intermediário. O acesso ao IP no painel é restrito a administradores e cada consulta fica registrada. O registro fica disponível por seis meses e a exclusão automática é diária. Não usamos esse registro de segurança para publicidade.</p>
-      <p>Utilizamos a Vercel para hospedar a loja, o Supabase para autenticação, banco de dados e arquivos, o Mercado Pago para processar pagamentos e o Resend para enviar e-mails de compra. Os dados do cartão são informados no ambiente do Mercado Pago. Mantemos os dados necessários para fornecer o serviço, cumprir obrigações legais e exercer direitos, conforme a finalidade de cada registro.</p>
+      <p>O responsável identificado no início desta página decide como os dados da loja são usados. As finalidades e as bases legais previstas na <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">Lei Geral de Proteção de Dados (LGPD)</a> variam conforme a atividade.</p>
+      <ul>
+        <li><strong>Compra e atendimento.</strong> Usamos o e-mail, os itens, o valor e o status do pedido para processar a compra, autenticar o acesso, entregar os PDFs e atender solicitações relacionadas ao contrato (art. 7º, V).</li>
+        <li><strong>Segurança.</strong> Registros de pedidos, acessos e downloads ajudam a prevenir fraudes e investigar incidentes. O legítimo interesse exige avaliar a necessidade da medida e proteger seus direitos (arts. 7º, IX, e 10).</li>
+        <li><strong>Obrigações e defesa de direitos.</strong> Podemos preservar registros para cumprir obrigações legais ou regulatórias aplicáveis e exercer direitos em processos judiciais, administrativos ou arbitrais (art. 7º, II e VI).</li>
+        <li><strong>Análise e publicidade.</strong> A análise interna opcional e o envio de conversões pelo servidor dependem do seu consentimento para a categoria correspondente (art. 7º, I).</li>
+      </ul>
       <p>O Pixel da Meta pode medir visitas e ações na loja antes da sua escolha. Para interromper os próximos envios, selecione “Rejeitar opcionais”. Consulte os detalhes na <a href="/cookies.html">Política de cookies</a>. Você pode ajustar suas escolhas em <strong>Preferências de cookies</strong>, no rodapé da loja.</p>
-      <p>Para solicitar acesso, correção ou exclusão de dados, revogar consentimento ou exercer outros direitos da LGPD, escreva para <a data-policy-email href="mailto:contato@editaldebolso.lbthub.com">contato@editaldebolso.lbthub.com</a>. Podemos confirmar sua identidade antes de atender ao pedido. Veja os <a href="https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares">direitos dos titulares de dados na ANPD</a>.</p>
+    </section>
+    <section id="seguranca">
+      <h2>Segurança e registro de IP</h2>
+      <p>Na criação do pedido, registramos, quando disponível, o endereço IP completo observado pela hospedagem, a data, a hora e o identificador do pedido. Usamos esses dados para prevenir fraudes, apurar incidentes e atender solicitações legalmente válidas. O IP pode corresponder a uma rede compartilhada ou a um intermediário. Por si só, ele não identifica quem fez a compra. O acesso ao IP no painel é restrito a administradores e cada consulta fica registrada. O registro fica disponível por seis meses e a exclusão automática é diária. Não usamos esse registro de segurança para publicidade.</p>
+    </section>
+    <section id="servicos">
+      <h2>Quem recebe os dados</h2>
+      <p><strong>Vercel e Supabase.</strong> A Vercel hospeda a loja e processa requisições. O Supabase oferece autenticação, banco de dados e armazenamento dos materiais.</p>
+      <p><strong>Mercado Pago.</strong> Processa pagamentos e estornos. Você informa os dados do cartão no ambiente do Mercado Pago. A loja recebe as referências e a situação do pagamento.</p>
+      <p><strong>Resend e atendimento.</strong> Usamos a Resend para enviar links e confirmações e receber mensagens de suporte. O assunto, o texto e o endereço do remetente podem ser encaminhados à equipe da LBT Hub em contato@lbthub.com. Você também pode receber respostas desse endereço.</p>
+      <p>A Resend pode registrar aberturas por meio de uma imagem invisível e cliques por meio do redirecionamento de links. Esses sinais ajudam a acompanhar a interação com as mensagens. Aplicativos podem carregar imagens ou verificar links automaticamente, por isso o registro não comprova leitura. As preferências de cookies da loja não controlam essa medição nos e-mails.</p>
+      <p><strong>Meta.</strong> Pode receber dados de navegação e de campanhas conforme descrito na <a href="/cookies.html#marketing">Política de cookies</a>.</p>
+      <p>Os prestadores podem processar dados fora do Brasil. Para solicitar informações sobre os destinos, os prestadores e as garantias aplicáveis às transferências internacionais, use o <a href="#direitos">canal de privacidade</a>.</p>
+    </section>
+    <section id="prazos">
+      <h2>Por quanto tempo guardamos os dados</h2>
+      <ul>
+        <li><strong>IP do pedido</strong> — seis meses, com limpeza diária.</li>
+        <li><strong>Registros de segurança e downloads</strong> — 180 dias. Os controles de frequência de solicitações têm prazo de dois dias e os registros de sessão administrativa, de 31 dias de inatividade.</li>
+        <li><strong>Fila de atendimento</strong> — os identificadores de encaminhamentos concluídos ou ignorados entram na limpeza após 35 dias. Mensagens pendentes ficam disponíveis para tratamento de falhas. Esse prazo não se aplica às caixas de e-mail.</li>
+        <li><strong>Análise opcional</strong> — até 90 dias na rotina de limpeza. A preferência no servidor expira em 180 dias.</li>
+      </ul>
+      <p><strong>Após a exclusão da conta</strong>, o e-mail original pode continuar associado ao histórico restrito de compras, pagamentos, liberações e auditoria. Essa informação não concede acesso à biblioteca. Não há prazo automático único de exclusão para esses registros. A conservação deve se limitar ao necessário para obrigações aplicáveis ou defesa de direitos, com revisão da necessidade de cada registro.</p>
+    </section>
+    <section id="direitos" class="panel">
+      <h2>Seus direitos e atendimento</h2>
+      <p>Escreva para <a data-policy-email href="mailto:contato@editaldebolso.lbthub.com">contato@editaldebolso.lbthub.com</a> para confirmar se tratamos seus dados, solicitar acesso, correção, portabilidade, informações sobre compartilhamento, anonimização, bloqueio ou exclusão nas hipóteses legais. Você também pode se opor a tratamento irregular, recusar ou revogar consentimento e pedir informações sobre as consequências da recusa.</p>
+      <p>Podemos confirmar sua identidade para proteger seus dados. Não envie senhas, links de acesso ou dados de cartão. Se sua solicitação não for resolvida, você pode apresentar uma petição à <a href="https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares">Autoridade Nacional de Proteção de Dados (ANPD)</a>.</p>
     </section>
   </main>
   <footer><div class="wrap foot"><span>© Edital de Bolso</span><a href="/cookies.html">Política de cookies</a><a href="/">Voltar à loja</a></div></footer>
