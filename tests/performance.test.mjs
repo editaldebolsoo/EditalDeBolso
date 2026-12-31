@@ -16,7 +16,7 @@ test('public storefront startup excludes administrative and campaign editor modu
  }
  visit(resolve(root,'app.js'));
  for(const f of ['admin-v9.mjs','campanha-editor.mjs'])assert.equal(seen.has(resolve(root,f)),false,f);
- assert.match(read('app.js'),/import\('\.\/admin-v9\.mjs'\)/);
+ assert.match(read('app.js'),/import\('\.\/admin-v9\.mjs\?v=12\.7'\)/);
  assert.match(read('v8.mjs'),/import\('\.\/campanha-editor\.mjs'\)/);
 });
 test('admin initialization skips public catalog and keeps server authorization',()=>{

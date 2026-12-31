@@ -38,8 +38,8 @@ test('preserva o cadastro anonimizado e separa pedidos por identificador, inclus
   return {customers:{old:closed},orders:{'old-order':closed}};
  },'admin',data);
  assert.deepEqual(data,before);
- assert.deepEqual(result.customers,before.customers);
- for(const row of [result.orders[0],result.audit[0],result.audit[1],result.grants[0],result.downloads[0],result.events[0]]){
+ assert.equal(result.customers[0].email,before.customers[0].email);
+ for(const row of [result.customers[0],result.orders[0],result.audit[0],result.audit[1],result.grants[0],result.downloads[0],result.events[0]]){
   assert.match(historyName(row),/Usuário excluído/);
   assert.equal(row.deleted_customer.email,closed.email);
  }
@@ -53,4 +53,42 @@ test('dados de histórico são escapados e não viram HTML',()=>{
 test('indisponibilidade da identificação histórica não derruba pedidos nem libera acesso',async()=>{
  const data={orders:[{id:'a',payment_status:'refunded'}]};
  assert.equal(await withAdminHistory(async()=>{throw Error()},'admin',data),data);
+});
+
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import * as adminModule from '../public/admin-v9.mjs';
+test('painel exibe a identificação nas três telas sem reativar gerência do pedido',async()=>{
+ const data={customers:[{id:'old',email:'old@deleted.invalid'}],orders:[{id:'sale',customer_id:'old',customers:{email:'old@deleted.invalid'},order_items:[],payment_status:'refunded'}],audit:['client_finish','client_delete'].map(action=>({action,customer_id:'old'})),names:{customers:{old:closed},orders:{}}};
+ const {names,...raw}=data;
+ const admin=await withAdminHistory(async(_,args)=>{
+  assert.ok(args.p_customers.includes(raw.customers[0].id));
+  assert.ok(args.p_orders.includes(raw.orders[0].id));
+  return names;
+ },'admin',{...raw,grants:[],products:[],webhooks:[]});
+ const code=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const render=code.slice(code.indexOf('function renderAdmin()'),code.indexOf('function edit(id)'))+';renderAdmin()';
+ for(const tab of ['grants','orders','audit']){
+  const nodes={};
+  runInNewContext(render,{tab,admin,adminModule,config:{mode:raw.orders[0].payment_mode},me:{},v9:{load(){}},
+   $:id=>nodes[id]??={},table:(_,rows)=>rows.flat().join(' '),btn:String,esc:String,field:String,date:String,cash:String,state:String,override:String});
+  const html=nodes[tab==='orders'?'admin-orders':'admin-content'].innerHTML;
+  assert.ok(html.includes(names.customers[raw.customers[0].id].email),tab);
+  assert.doesNotMatch(html,/@deleted.invalid|Gerenciar acesso/);
+  if(tab==='audit'){
+   assert.ok(html.indexOf('Exclusões recentes')>=0&&html.indexOf('Exclusões recentes')<html.indexOf('Notificações recebidas'));
+   assert.match(html,/Exclusão concluída/);assert.match(html,/Exclusão solicitada/);
+  }else assert.match(html,/Usuário excluído/);
+ }
+});
+test('clientes recentes sem pedidos, limite de consulta e falha de identificação',async()=>{
+ const customers=Array.from({length:1001},(_,i)=>({id:String(i)}));
+ const sizes=[];
+ const result=await withAdminHistory(async(_,args)=>{
+  sizes.push(args.p_customers.length);
+  return {orders:{},customers:args.p_customers.includes('1000')?{'1000':closed}:{}};
+ },'admin',{customers});
+ assert.deepEqual(sizes,[1000,1]);
+ assert.equal(result.customers[1000].deleted_customer,closed);
+ assert.equal(historyName({},'uuid@deleted.invalid'),'Usuário excluído · E-mail histórico indisponível');
 });

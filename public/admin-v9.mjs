@@ -2,7 +2,7 @@ import {clientsPanel} from './clients.mjs';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function historyName(row,fallback){
  const record=row.deleted_customer;
- if(!record)return esc(fallback||'—');
+ if(!record)return isDeletedAddress(fallback)?'Usuário excluído · E-mail histórico indisponível':esc(fallback||'—');
  return esc(record.email)+'<small class="sub" style="display:block">Usuário excluído · '+esc(date(record.deleted_at))+'</small>';
 }
 const cash=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n||0)/100);
@@ -205,3 +205,19 @@ export function createAdmin({request,modal,close,toast,getAdmin,reloadAdmin,refr
 }
 
 export function chart(days){const vals=days.map(x=>Math.max(0,Number(x.approved_cents)||0)),max=Math.max(100,...vals);return '<div class="v91-chart-value"><strong>'+cash(vals.reduce((a,b)=>a+b,0))+'</strong><small>'+vals.reduce((a,b)=>a+(b>0?1:0),0)+' dia(s) com receita</small></div><div class="v91-bars" role="img" aria-label="Receita por dia: '+esc(days.map(x=>x.day+': '+cash(x.approved_cents)).join('; '))+'">'+days.map((x,i)=>'<div class="v91-barcol"><div class="v91-bartrack"><span style="height:'+Math.max(2,vals[i]/max*100)+'%" title="'+esc(cash(vals[i]))+'"></span></div><small>'+esc(String(x.day).slice(8,10)+'/'+String(x.day).slice(5,7))+'</small></div>').join('')+'</div><p class="sub">'+(vals.some(Boolean)?'Dados reais por data de aprovação.':'Nenhuma receita live aprovada no período.')+'</p>'}
+
+export const isDeletedAddress=value=>/@deleted[.]invalid$/i.test(value||'');
+export function actionLabel(action){
+ return action==='client_finish'?'Exclusão concluída':action==='client_delete'?'Exclusão solicitada':action;
+}
+export function deletionPanel(d){
+ const items=d.audit.filter(a=>a.action==='client_finish'||a.action==='client_delete');
+ if(!items.length)return '';
+ return '<section class="panel"><h3>Exclusões recentes</h3>'+items.map(a=>{
+  const client=d.customers.find(c=>c.id===a.customer_id);
+  const actor=d.customers.find(c=>c.id===a.actor);
+  return '<div style="overflow-wrap:anywhere;margin:1em 0"><strong>'+esc(actionLabel(a.action))+'</strong> · '+esc(date(a.created_at))+
+   '<br>'+esc(a.deleted_customer?.email||client?.deleted_customer?.email||'E-mail histórico indisponível')+
+   '<br><small>Cliente · '+esc(a.customer_id)+'<br>Responsável · '+historyName(actor||{},actor?.email||a.actor)+'</small></div>';
+ }).join('')+'</section>';
+}
