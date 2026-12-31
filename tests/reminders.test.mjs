@@ -12,6 +12,7 @@ const run=async(status,claim=true,options={})=>{
   const {p_op}=JSON.parse(init.body); ops.push(p_op);
   return res(({tick:true,due:[id],claim:claim?{email:'test@example.org'}:{},sent:{},skip:{}})[p_op]);
  }
+ if(url.includes('/rest/v1/order_items?order_id=eq.'+id+'&select='))return res([{title:'Simulado com gabarito',price_cents:1990}]);
  if(url.includes('/rest/v1/orders?'))return res([{id,preference_id:mp,payment_mode:'live',payment_status:'pending',access_override:'default',total_cents:1990,checkout_url:'https://www.mercadopago.com.br/checkout/'}]);
  if(url.includes('/v1/orders/'))return res({id:mp,external_reference:id,type:'online',processing_mode:'manual',currency:'BRL',user_id:123,total_amount:'19.90',last_updated_date:new Date().toISOString(),status,status_detail:status==='processed'?'accredited':''});
  if(url==='https://api.resend.com/emails'){mail.push(init);return res({id:'accepted'})}
@@ -35,3 +36,16 @@ test('sem disparo em preview ou com chave de desligamento',async()=>{
  for(const o of [{VERCEL_ENV:'preview'},{EDB_REMINDERS:'false'}])assert.equal((await run('created',true,o)).r.enabled,false);
 });
 test('agendador não aceita chamada pública',async()=>await assert.rejects(createBackend(env).dispatch({url:'/api/cron/reminders',headers:{},method:'GET'}),e=>e.status===401));
+import {reminderEmail} from '../lib/purchase-email.mjs';
+test('lembrete usa os itens do mesmo pedido e o checkout original',async()=>{
+ const {mail}=await run('created');
+ const m=JSON.parse(mail[0].body);
+ assert.match(m.html,/Simulado com gabarito/);assert.match(m.html,/href="https:\/\/www.mercadopago.com.br\/checkout\/"/);
+ assert.match(m.subject,/sobre o simulado/);assert.doesNotMatch(m.html,/apostilas/i);
+});
+test('itens com desconto e título escapado, sem recalcular preço pelo catálogo',()=>{
+ const args={items:[{title:'Apostilas <IBGE>',price_cents:1791},{title:'Flashcards',price_cents:711}],total:2502,link:'https://www.mercadopago.com.br/?x=1&y=2'};
+ const m=reminderEmail(args);
+ assert.match(m.html,/Apostilas &lt;IBGE&gt;/);assert.match(m.html,/Flashcards/);assert.match(m.text,/25,02/);assert.match(m.html,/17,91/);assert.match(m.html,/7,11/);assert.match(m.html,/x=1&amp;y=2/);
+ assert.throws(()=>reminderEmail({...args,total:2780}));assert.throws(()=>reminderEmail({...args,items:[]}));
+});
