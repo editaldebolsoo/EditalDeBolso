@@ -49,7 +49,7 @@ function fixture(){
   if(url.endsWith('/'+msg.id))return Response.json(msg);
   if(url.endsWith('/'+outbound))return Response.json({id:outbound,to:['contato@lbthub.com'],last_event:f.event});
   const body=JSON.parse(options.body);
-  if(body.to.length===2){f.alerts.push(body);return Response.json({id:outbound})}
+  if(body.to.length===3){f.alerts.push(body);return Response.json({id:outbound})}
   f.posts.push(options.headers['Idempotency-Key']);
   if(f.failPost)return new Response('',{status:429});
   return Response.json({id:outbound});
@@ -69,7 +69,7 @@ test('devolução exige atenção e alerta sem dados pessoais, sem repetir o env
  const f=fixture();await f.run();f.health={late:1,alert_due:true};f.event='bounced';
  assert.equal((await f.run()).review,1);await f.run();
  assert.equal(f.alerts.length,1);assert.equal(f.posts.length,1);
- assert.deepEqual(f.alerts[0].to,['adson@lbthub.com','kauan@lbthub.com']);
+ assert.deepEqual(f.alerts[0].to,['adson@lbthub.com','kauan@lbthub.com','editaldebolso@gmail.com']);
  assert.doesNotMatch(JSON.stringify(f.alerts[0]),/ana@|Dúvida|Teste/);
 });
 test('envio antigo com resultado incerto não é reenviado automaticamente',async()=>{
