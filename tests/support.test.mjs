@@ -5,7 +5,7 @@ const msg={from:'Ana <ana@example.com>',id:'11111111-1111-4111-a111-111111111111
 test('destino fixo e resposta ao remetente, sem encaminhar HTML ativo ou token',()=>{
  const m=envelope({...msg,text:null,html:'<b>Oi</b> token_hash=abcdefghijklmnopqrstuvwxyz',subject:'oi\nBcc: outra',reply_to:['terceiro@example.com']});
  assert.deepEqual(m.to,['contato@lbthub.com']);assert.equal(m.reply_to,'ana@example.com');
- assert.ok(!m.html);assert.doesNotMatch(m.text,/abcde|<b>/);assert.doesNotMatch(m.subject,/\n/);
+ assert.doesNotMatch(m.html,/abcde|<b>/);assert.doesNotMatch(m.text,/abcde|<b>/);assert.doesNotMatch(m.subject,/\n/);
 });
 test('não encaminha compras, estúdio, loops ou cabeçalhos inválidos',()=>{
  for(const x of [{to:['compras@editaldebolso.lbthub.com']},{to:['contato@studio.lbthub.com']},{from:'contato@lbthub.com'},{from:'a@example.com\r\nBcc:b@invalid.com'},{headers:{'Auto-Submitted':'auto-replied'}}])assert.equal(envelope({...msg,...x}),null);
@@ -29,4 +29,19 @@ test('repetição de leitura não repete a entrega e falhas permitem nova tentat
  assert.equal((await forwardSupport(opt)).sent,1);
  assert.equal((await forwardSupport(opt)).sent,0);
  assert.equal(calls,2);
+});
+
+test('rascunho leva cliente em Para e somente atendimento em Cc',()=>{
+ const m=envelope({...msg,from:'ana+edb@example.com',subject:'Pedido &bcc=teste@example.com',text:'<img src=x> & "oi"'});
+ const link=new URL(m.html.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&'));
+ assert.equal(link.protocol,'mailto:');
+ assert.equal(decodeURIComponent(link.pathname),'ana+edb@example.com');
+ assert.deepEqual([...link.searchParams.keys()],['cc','subject']);
+ assert.equal(link.searchParams.get('cc'),msg.to[0]);
+ assert.equal(link.searchParams.get('subject'),'Re: '+m.subject);
+ assert.doesNotMatch(m.html,/<img/);
+ assert.match(m.html,/&lt;img/);
+ assert.equal(m.cc,undefined);
+ assert.equal(m.reply_to,'ana+edb@example.com');
+ assert.equal(envelope({...msg,from:'Suporte - LBTHUB <contato@lbthub.com>',cc:msg.to}),null);
 });
