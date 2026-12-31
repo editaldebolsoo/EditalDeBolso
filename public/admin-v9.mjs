@@ -1,5 +1,10 @@
 import {clientsPanel} from './clients.mjs';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function historyName(row,fallback){
+ const record=row.deleted_customer;
+ if(!record)return esc(fallback||'—');
+ return esc(record.email)+'<small class="sub" style="display:block">Usuário excluído · '+esc(date(record.deleted_at))+'</small>';
+}
 const cash=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n||0)/100);
 const date=v=>v?new Date(v).toLocaleString('pt-BR'):'—';
 const btn=(t,a,id='',style='outline')=>'<button type="button" class="btn '+style+' small" data-act="'+esc(a)+'" data-id="'+esc(id)+'">'+esc(t)+'</button>';
@@ -140,8 +145,8 @@ export function createAdmin({request,modal,close,toast,getAdmin,reloadAdmin,refr
   const section=async(id,work)=>{const el=root.querySelector('#'+id);try{const html=await work();if(el.isConnected)el.innerHTML=html}catch(e){if(el.isConnected)el.innerHTML=fail(e)}};
   await Promise.allSettled([
    section('v91-security-account',async()=>{const [s,ss]=await Promise.all([request('security/status'),request('security/sessions')]);return '<h3>Proteção da conta</h3><p class="notice">'+(s.required?'2FA obrigatório':'2FA adiado. Mantenha uma senha forte e exclusiva.')+'</p><p class="sub">Sessão de até '+s.absolute_hours+' horas · expira após '+s.idle_minutes+' minutos de inatividade.</p><div class="row v91-settings-actions">'+btn('Encerrar esta sessão','logout','','dark')+btn('Encerrar outras sessões','v9-revoke-all')+btn('Atualizar sessões','v91-reload','security')+'</div><h3>Sessões recentes</h3>'+table(['Dispositivo','Último acesso','Estado','Ação'],ss.sessions.map(x=>[esc(x.device||'Não identificado'),date(x.last_seen),x.revoked?'Revogada':x.expired?'Expirada':x.id===ss.current?'Atual':'Ativa',x.id===ss.current?btn('Sair','logout'):x.revoked||x.expired?'—':btn('Revogar','v9-revoke',x.id)]))}),
-   section('v91-security-events',async()=>'<h3>Eventos de segurança</h3>'+table(['Data','Evento','Resultado'],(await request('admin/security-log')).map(x=>[date(x.created_at),esc(x.event),esc(x.outcome)]))),
-   section('v91-downloads',async()=>'<h3>Emissões de links de download</h3>'+table(['Data','Cliente','Arquivo','Ambiente'],(await request('admin/download-log')).map(x=>[date(x.created_at),esc(x.customers?.email),esc(x.materials?.name),esc(x.payment_mode)])))
+   section('v91-security-events',async()=>'<h3>Eventos de segurança</h3>'+table(['Data','Evento','Resultado','Conta'],(await request('admin/security-log')).map(x=>[date(x.created_at),esc(x.event),esc(x.outcome),historyName(x,x.actor)]))),
+   section('v91-downloads',async()=>'<h3>Histórico de downloads</h3>'+table(['Data','Cliente','Arquivo','Ambiente'],(await request('admin/download-log')).map(x=>[date(x.created_at),historyName(x,x.customers?.email),esc(x.materials?.name),esc(x.payment_mode)])))
   ]);return
  }
  if(tab==='settings'){

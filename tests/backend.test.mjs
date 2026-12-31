@@ -337,3 +337,11 @@ test('ações de clientes exigem permissão administrativa',async()=>{
  }
  assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('edb_client_admin')));
 });
+test('registros históricos não são consultados por clientes nem por visitantes',async()=>{
+ const f=fixture();
+ for(const route of ['admin/download-log','admin/security-log','admin/dashboard']){
+  await assert.rejects(f.backend.dispatch(req(route,undefined,{cookie:''})),{status:401});
+  await assert.rejects(f.backend.dispatch(req(route)),{status:403});
+ }
+ assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('/edb_admin_history_names')));
+});

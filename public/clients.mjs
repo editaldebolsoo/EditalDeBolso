@@ -53,7 +53,7 @@ export function clientsPanel({request,modal,close,toast,getAdmin,reloadAdmin,esc
    block:'Bloqueia o acesso à biblioteca e encerra as sessões em todos os dispositivos. Os pedidos são mantidos.',
    unblock:'O cliente poderá solicitar um novo link. Sessões antigas continuarão inválidas.',
    sessions:'Encerra as sessões atuais em todos os dispositivos. O cliente poderá entrar por um novo link.',
-   delete:'<p class="notice wide">A exclusão é irreversível. O acesso e as cortesias serão cancelados. Pedidos, registros financeiros e auditoria serão preservados. Para suspender temporariamente, prefira bloquear.</p>'+
+   delete:'<p class="notice wide">A exclusão é irreversível. O acesso e as cortesias serão cancelados. O e-mail ficará identificado como “Usuário excluído” nos pedidos e registros administrativos. O histórico financeiro será preservado. Para suspender temporariamente, prefira bloquear.</p>'+
     field('Repita o e-mail do cliente','confirm','email','required autocomplete="off"')+field('Digite EXCLUIR','ack','text','required pattern="EXCLUIR" autocomplete="off"')
   };
   modal(`<h2>${titles[a]}</h2><p>${esc(c?.email||'')}</p><form method="post" data-form="client-${a}" data-id="${esc(id)}">
