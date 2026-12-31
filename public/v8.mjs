@@ -104,7 +104,22 @@ export function salesMarkup(p,config={},draft=false,purchaseUrl=productPath(p)+'
 }
 export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getProducts,reloadAdmin}){
  let releaseSales=()=>{};
- function bindSales(){releaseSales();releaseSales=setupSales(root())}
+ function bindSales(){
+  releaseSales();releaseSales=setupSales(root());
+  const heading=root()?.querySelector('h1');
+  const variant=new URLSearchParams(location.search).get('utm_content');
+  if(!draft&&variant?.endsWith('.edbB')&&heading){
+   const benefit=document.createElement('p');benefit.className='study-rating';
+   benefit.textContent='PDF digital · Acesso pela biblioteca após a aprovação do pagamento.';
+   heading.after(benefit);
+  }
+  if(!draft&&heading&&active?.id)void request('study/summary?product='+encodeURIComponent(active.id),undefined,false).then(info=>{
+   if(!heading.isConnected||!Number.isFinite(info?.average)||info.count<3)return;
+   const note=document.createElement('p');note.className='study-rating';
+   note.textContent='★ '+info.average.toLocaleString('pt-BR')+' / 5 · '+info.count+' avaliações de compradores verificados';
+   heading.after(note);
+  }).catch(()=>{});
+ }
  let prefs={decided:false,analytics:false,marketing:false,available:{analytics:false,marketing:false}},active=null,draft=false;
  const consentController=getBrowserConsent(),marketing=consentController.marketing;
  consentController.subscribe(next=>{prefs=next;if(!prefs.analytics)drop()});
@@ -181,7 +196,7 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
   if(!r.ok)throw Error('Falha no envio.');
   await request('admin/preview-finish',{...payload,path:signed.path});
  }
- async function campaign(id){const p=adminProduct(id),d=await request('marketing/admin/pixel?product='+encodeURIComponent(id));modal('<h2>Marketing e campanhas</h2><p class="sub">'+esc(p.name)+' · '+(d.enabled?'Marketing habilitado no servidor':'Rastreamento publicitário desativado no servidor')+'</p><form data-form="v8-pixel" data-id="'+esc(id)+'"><div class="form-grid">'+select('Configuração do pixel','mode',[['default','Pixel padrão'],['custom','Pixel autorizado'],['disabled','Desativar rastreamento']],d.mode)+select('Pixel personalizado','pixel',[['','Nenhum'],...d.allowed.map(x=>[x,x])],d.pixel_id||'')+'<button type="submit" class="btn dark wide">Salvar pixel</button></div>'+error+'</form><hr><h3>Link do criativo para este material</h3><p class="sub">Use um identificador por criativo. O material desta página será o principal da oferta. Use letras, números, hífen, ponto e sublinhado.</p><form data-form="v8-campaign" data-id="'+esc(id)+'"><div class="form-grid">'+keys.map(k=>input(campaignFields[k],k,'','text','maxlength="120" '+(['utm_campaign','utm_content'].includes(k)?'required':''))).join('')+'<button type="submit" class="btn primary wide">Gerar link</button></div>'+error+'</form><label class="field">Link para divulgação<input id="v8-campaign-link" readonly value="'+esc(buildCampaign(location.origin,p,{}))+'"></label>'+button('Copiar link','v8-copy-campaign'))}
+ async function campaign(id){const p=adminProduct(id),d=await request('marketing/admin/pixel?product='+encodeURIComponent(id));modal('<h2>Marketing e campanhas</h2><p class="sub">'+esc(p.name)+' · '+(d.enabled?'Marketing habilitado no servidor':'Rastreamento publicitário desativado no servidor')+'</p><form data-form="v8-pixel" data-id="'+esc(id)+'"><div class="form-grid">'+select('Configuração do pixel','mode',[['default','Pixel padrão'],['custom','Pixel autorizado'],['disabled','Desativar rastreamento']],d.mode)+select('Pixel personalizado','pixel',[['','Nenhum'],...d.allowed.map(x=>[x,x])],d.pixel_id||'')+'<button type="submit" class="btn dark wide">Salvar pixel</button></div>'+error+'</form><hr><h3>Link do criativo para este material</h3><p class="sub">Use um identificador por criativo. O material desta página será o principal da oferta. Use letras, números, hífen, ponto e sublinhado.</p><form data-form="v8-campaign" data-id="'+esc(id)+'"><div class="form-grid">'+keys.map(k=>input(campaignFields[k],k,'','text','maxlength="120" '+(['utm_campaign','utm_content'].includes(k)?'required':''))).join('')+'<button type="submit" class="btn primary wide">Gerar link</button></div>'+error+'</form><label class="field">Link para divulgação<input id="v8-campaign-link" readonly value="'+esc(buildCampaign(location.origin,p,{}))+'"></label>'+button('Copiar link','v8-copy-campaign')+'<details class="edb-help"><summary>Comparar duas versões da página</summary><p class="sub">Gere o link acima e distribua o tráfego dos anúncios igualmente entre A (atual) e B (destaque de entrega no título). Compare as compras em Resultados. Use uma campanha diferente por teste.</p><label class="field">Versão A<input readonly id="edb-a"></label><label class="field">Versão B<input readonly id="edb-b"></label></details>')}
  async function preview(id,form){
   const p=adminProduct(id);
   const landing=form?(await import('./campanha-editor.mjs')).parseLanding(new FormData(form)):p.landing;
@@ -281,7 +296,8 @@ export function createUI({request,modal,close,toast,view,getConfig,getAdmin,getP
    return true;
   }
   if(kind==='v8-pixel'){await request('marketing/admin/pixel',{product:id,mode:d.mode,pixel:d.pixel});toast('Configuração salva.');return true}
-  if(kind==='v8-campaign'){const p=adminProduct(id);for(const k of keys)if(d[k]&&!cleanUTM(d)[k])throw Error('UTM inválida. Use códigos sem dados pessoais.');document.getElementById('v8-campaign-link').value=buildCampaign(location.origin,p,d);return true}
+  if(kind==='v8-campaign'){const p=adminProduct(id);for(const k of keys)if(d[k]&&!cleanUTM(d)[k])throw Error('UTM inválida. Use códigos sem dados pessoais.');document.getElementById('v8-campaign-link').value=buildCampaign(location.origin,p,d);
+   for(const v of ['a','b'])document.getElementById('edb-'+v).value=buildCampaign(location.origin,p,{...d,utm_content:d.utm_content.slice(0,115)+'.edb'+v.toUpperCase()});return true}
   if(kind==='v8-report'){await report(d);return true}return false
  }
  document.addEventListener('submit',e=>{if(!e.target.matches('[data-v8-question]'))return;e.preventDefault();const f=e.target,n=new FormData(f).get('answer'),d=active?.landing?.demo;if(n===null||!d)return;f.querySelector('.v8-answer').textContent=(Number(n)===d.correct?'Resposta correta! ':'Alternativa correta: '+String.fromCharCode(65+d.correct)+'. ')+d.explanation});

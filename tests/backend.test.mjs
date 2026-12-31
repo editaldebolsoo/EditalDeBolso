@@ -6,6 +6,13 @@ const token='e30.'+Buffer.from(JSON.stringify({sub:user,amr:[{method:'password'}
 const env={EDB_ADMIN_MFA_REQUIRED:'false',APP_URL:'https://edital.example.com',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'secret-service',SUPABASE_PUBLISHABLE_KEY:'public-key',MP_ACCESS_TOKEN:'mp-token',MP_WEBHOOK_SECRET:'webhook-secret',MP_COLLECTOR_ID:'123',PAYMENTS_ENABLED:'true',MP_MODE:'test'};
 const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 function fixture({edge=false,missingOrigin=false,isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false,catalogProducts=[],guestCheckout=false,mail=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null,products:structuredClone(catalogProducts)};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/signup')return response({},201);if(p==='/auth/v1/otp')return response({});if(p==='/auth/v1/admin/generate_link')return response({hashed_token:'example_token_hash_length_over_32_characters'});if(u.hostname==='api.resend.com'&&p==='/emails')return response({id:other});if(p==='/auth/v1/verify'||p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/edb_admin_order_origin'))return response({ip:'2001:db8::7',recorded_at:'2026-12-31T10:00:00Z'});
+ if(p.endsWith('/rpc/edb_coupon')){
+  if(b.p_code!=='EDB2222222222')return response({ok:false});
+  if(!b.p_args)return response({ok:true,subtotal:1990,discount:199,net:1791});
+  if(b.p_args.net!==1791)return response({ok:false});
+  Object.assign(state.order,{total_cents:1791,guest_email:b.p_args.p_email,customer_id:b.p_args.p_email?null:user});
+  return response({id:order,ok:true});
+ }
  if(p.endsWith('/rpc/edb_checkout_origin')&&missingOrigin)return response({},404);
  if(p.endsWith('/rpc/edb_checkout_origin')||p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')||p.endsWith('/rpc/edb_create_guest_checkout')){
  if(p.endsWith('/rpc/edb_create_guest_checkout')||(p.endsWith('/rpc/edb_checkout_origin')&&b.p_email))Object.assign(state.order,{guest_email:b.p_email,guest_checkout_key:b.p_key,customer_id:null});
@@ -18,7 +25,7 @@ function fixture({edge=false,missingOrigin=false,isAdmin=false,owned=false,paySt
  }
  Object.assign(state.order,b);return response(null,204)
 }if(p==='/rest/v1/orders')return response([state.order]);if(p==='/rest/v1/order_items'){
- const lines=[{product_id:product,title:'Resumo',price_cents:1990}];
+ const lines=[{product_id:product,title:'Resumo',price_cents:state.order.total_cents===1791?1791:1990}];
  if(offer&&state.order.total_cents>1990)lines.push({product_id:offer.id,title:offer.name,price_cents:offer.price_cents});
  return response(lines)
 }
@@ -375,4 +382,28 @@ test('consulta do IP exige administrador e usa o ator autenticado',async()=>{
  assert.equal(res.data.origin.ip,'2001:db8::7');
  assert.equal(f.calls.find(c=>c.url.pathname.endsWith('/edb_admin_order_origin')).body.p_actor,user);
  await assert.rejects(f.backend.dispatch(req('admin/order-origin',{order:'invalid'})),e=>e.status===400);
+});
+
+test('cupom de visitante ou cliente usa centavos líquidos no pedido e nos itens do Mercado Pago',async()=>{
+ for(const guest of [true,false]){
+  const f=fixture({guestCheckout:true,offer:{id:other,name:'Extra',price_cents:1000,materials:[{id:material}]}});
+  const headers=guest?{cookie:''}:{};
+  const data={products:[product],primary:product,offered_products:[other],expected_total_cents:1990,coupon:'EDB2222222222',net_cents:1791,key,...(guest?{guest_email:'aluno@example.com'}:{})};
+  const preview=await f.backend.dispatch(req('coupon/quote',data,headers));
+  assert.equal(preview.data.discount,199);
+  for(const change of [{net_cents:1},{net_cents:1800},{coupon:'EDB9999999999'}]){
+   await assert.rejects(f.backend.dispatch(req('checkout',{...data,...change},headers)),e=>e.status===409);
+  }
+  assert.equal(f.calls.filter(x=>x.url.pathname==='/v1/orders').length,0);
+  const result=await f.backend.dispatch(req('checkout',data,headers));
+  assert.equal(result.status,201);
+  const mp=f.calls.find(x=>x.url.pathname==='/v1/orders').body;
+  assert.equal(mp.total_amount,'17.91');assert.equal(mp.items[0].unit_price,'17.91');
+  assert.equal(JSON.stringify(mp).includes(data.coupon),false);
+ }
+});
+test('cliente comum não pode cadastrar cupom ou alterar indicadores',async()=>{
+ const f=fixture();
+ for(const op of ['create','internal','list'])await assert.rejects(f.backend.dispatch(req('admin/commercial',{op})),e=>e.status===403);
+ assert.equal(f.calls.some(c=>c.url.pathname.endsWith('/edb_commercial')),false);
 });

@@ -19,7 +19,7 @@ function orderSummary(product,items){
 }
 
 export function purchaseMarkup(product,{
- backUrl='/',paymentsEnabled=false,guestCheckout=false,mode,account=null,owned=new Set(),selected=new Set(),authEmail='',booting=false
+ backUrl='/',paymentsEnabled=false,guestCheckout=false,mode,account=null,owned=new Set(),selected=new Set(),authEmail='',booting=false,reminders=false
 }={}){
  const title=product.landing?.commercial_title||product.name;
   const canPay=paymentsEnabled&&!owned.has(product.id);
@@ -59,9 +59,11 @@ export function purchaseMarkup(product,{
       <section class="purchase-card purchase-summary" aria-labelledby="purchase-summary-title">
         <h2 id="purchase-summary-title">Resumo do pedido</h2>
         <ul data-purchase-items>${summary.rows}</ul>
+        ${canPay?couponMarkup():''}
         <div class="purchase-total"><span>Total</span> <strong data-purchase-total aria-live="polite" aria-atomic="true">${summary.total}</strong></div>
         ${canPay?`
           <form method="post" id="purchase-pay" data-form="purchase-pay">
+            ${account&&reminders?'<label><input type="checkbox" data-reminder> Quero receber um único lembrete por e-mail após uma hora se o pagamento continuar pendente.</label>':''}
             <button class="btn primary" type="submit" ${account||guest?'':'disabled'}>Ir para o Mercado Pago</button>
             <p class="error-message" role="alert"></p>
           </form>
@@ -87,6 +89,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
 
  function chosen(){return itemsFor(product,getConfig().paymentsEnabled,owned,selected)}
 
+ const promo=couponControl(root,request,chosen);
  function updateSummary(){
   const summary=orderSummary(product,chosen());
   root.querySelector('[data-purchase-items]').innerHTML=summary.rows;
@@ -96,14 +99,14 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
  function render(){
   const {paymentsEnabled,guestCheckout,mode}=getConfig();
   root.innerHTML=purchaseMarkup(product,{
-   backUrl,paymentsEnabled,guestCheckout,mode,account:getAccount(),owned,selected,authEmail
+   backUrl,paymentsEnabled,guestCheckout,mode,account:getAccount(),owned,selected,authEmail,reminders:getConfig().reminders
   });
  }
 
  async function refreshAccount(){
   const account=getAccount();
   owned=new Set(account?.owned||[]);
-  if(product)render();
+  if(product){render();promo.reset()}
  }
 
  async function show(id,url,initialProduct){
@@ -133,7 +136,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
   else selected.delete(input.value);
   const draft=readDraft();
   saveDraft({...draft,product:product.id,items:[...selected]});
-  updateSummary();
+  updateSummary();promo.reset(root.querySelector('[data-code]')?.value?'Seleção alterada. Aplique o cupom novamente.':'');
  });
 
  async function pay(address){
@@ -145,22 +148,72 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
   const items=chosen(),products=items.map(item=>item.id);
   const offeredProducts=availableBumps().map(item=>item.id);
   const total=items.reduce((sum,item)=>sum+item.price_cents,0);
-  const signature=JSON.stringify([account?.id||'guest',total,products,offeredProducts]);
+  const promotion=promo.params();
+  const signature=JSON.stringify([account?.id||'guest',total,products,offeredProducts,promotion.coupon,promotion.net_cents]);
   const draft=readDraft();
   const key=draft.signature===signature&&draft.key?draft.key:crypto.randomUUID();
   saveDraft({product:product.id,items:[...selected],signature,key});
   const options=[...root.querySelectorAll('[data-purchase-addon]')];
+  const apply=root.querySelector('[data-apply]');if(apply)apply.disabled=true;
   options.forEach(input=>{input.disabled=true});
   try{
-   const payment=await request('checkout',{products,primary:product.id,offered_products:offeredProducts,expected_total_cents:total,key,...(guest?{guest_email:guestEmail}:{}),...context()});
+   const payment=await request('checkout',{products,primary:product.id,offered_products:offeredProducts,expected_total_cents:total,key,...promotion,...(account&&root.querySelector('[data-reminder]')?.checked?{reminder:true}:{}),...(guest?{guest_email:guestEmail}:{}),...context()});
    await redirect(products,payment,items);
   }catch(error){
    if(error.status===401&&!getAccount())await refreshAccount();
    throw error;
   }finally{
+   if(apply)apply.disabled=false;
    options.forEach(input=>{input.disabled=false});
   }
  }
 
  return {show,refreshAccount,pay};
+}
+
+export function couponMarkup(){
+ return `<div class="edb-coupon">
+  <label class="field">Cupom de desconto
+   <input data-code type="text" placeholder="Digite seu código" maxlength="24" autocapitalize="characters" autocomplete="off" spellcheck="false">
+  </label>
+  <button class="btn outline small" type="button" data-apply>Aplicar</button>
+  <p data-result role="status" aria-live="polite"></p>
+ </div>`;
+}
+export function couponControl(root,request,items){
+ let applied=null,revision=0,pending=false;
+ const field=()=>root.querySelector('[data-code]');
+ function reset(message=''){
+  revision++;pending=false;applied=null;
+  const input=field();if(!input)return;
+  input.readOnly=false;
+  const button=root.querySelector('[data-apply]');
+  button.disabled=false;button.textContent='Aplicar';
+  root.querySelector('[data-result]').textContent=message;
+  root.querySelector('[data-purchase-total]').textContent=cash(items().reduce((sum,p)=>sum+p.price_cents,0));
+ }
+ async function apply(){
+  const input=field();if(!input||pending)return;
+  if(applied){input.value='';reset();return}
+  const code=input.value.trim().toUpperCase();
+  if(!code)return reset('Digite o código do cupom.');
+  const rev=++revision,button=root.querySelector('[data-apply]'),msg=root.querySelector('[data-result]');
+  pending=true;input.readOnly=true;button.disabled=true;msg.textContent='Conferindo cupom…';
+  try{
+   const q=await request('coupon/quote',{coupon:code,products:items().map(p=>p.id)});
+   if(rev!==revision||input!==field())return;
+   if(q.subtotal!==items().reduce((sum,p)=>sum+p.price_cents,0)||q.net!==q.subtotal-q.discount||q.net<100||q.discount<=0)throw Error('Atualize a página e confira os valores.');
+   applied={coupon:code,net_cents:q.net,expected_total_cents:q.subtotal};
+   input.value=code;button.textContent='Remover';
+   msg.textContent='Desconto de '+cash(q.discount)+' aplicado. A vaga será confirmada ao iniciar o pagamento.';
+   root.querySelector('[data-purchase-total]').textContent=cash(q.net);
+  }catch(e){if(rev===revision)reset(e.message)}
+  finally{if(rev===revision){pending=false;button.disabled=false}}
+ }
+ root.addEventListener('click',e=>{if(e.target.matches('[data-apply]'))void apply()});
+ root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-code]')){e.preventDefault();if(!applied)void apply()}});
+ return {reset,params(){
+  if(pending||(!applied&&field()?.value?.trim()))throw Error('Aplique o cupom ou limpe o campo antes de pagar.');
+  return applied||{};
+ }};
 }
