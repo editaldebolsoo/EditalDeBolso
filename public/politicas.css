@@ -17,14 +17,15 @@
 .policies .panel+section {border:0}
 .policies .table-scroll {margin:22px 0}
 .policies .data-table {table-layout:fixed;width:100%;min-width:0;white-space:normal}
-.policies caption {text-align:left;font-weight:700;padding-bottom:12px}
+.policies #tecnologias {display:block;width:100%;font-size:1.05rem;line-height:1.4;letter-spacing:normal;overflow-wrap:normal;margin:24px 0 12px}
+.policies #tecnologias + .table-scroll {margin-top:0}
 .policies .data-table :is(th,td) {padding:12px;white-space:normal;line-height:1.5;font-size:.95rem;vertical-align:top}
 .policies code {color:#174e77;font-weight:bold}
 body:has(.policies):has(#cookie-notice:not([hidden])) footer {padding-bottom:48vh}
 @media(max-width:680px){
- .policies .data-table,.policies .data-table :is(tbody,tr,td) {display:block;width:100%}
- .policies .data-table thead {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
- .policies .data-table tr {padding:12px 2px;border-top:1px solid #ced9e3}
+ .policies .data-table,.policies .data-table :is(tbody,tr,td) {display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+ .policies .data-table thead {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+ .policies .data-table tr {padding:14px 0;border-top:1px solid #ced9e3}
  .policies .data-table td {border:none;padding:4px 0}
  .policies .data-table td:last-child:before {content:"Prazo · ";font-weight:700}
  .policies nav a {padding:11px 10px}
