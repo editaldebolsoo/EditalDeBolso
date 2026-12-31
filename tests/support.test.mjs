@@ -13,24 +13,6 @@ test('não encaminha compras, estúdio, loops ou cabeçalhos inválidos',()=>{
 test('chamada sem autorização ou ticket vencido não lê a caixa',async()=>{
  for(const auth of ['', 'Bearer '+'f'.repeat(64)])assert.equal((await forwardSupport({auth,rpc:async()=>null})).status,401);
 });
-test('repetição de leitura não repete a entrega e falhas permitem nova tentativa',async()=>{
- const done=[];let calls=0;
- const opt={key:'dummy',auth:'Bearer '+'f'.repeat(64),wait:async()=>{},rpc:async(n,p)=>{
- if(n.endsWith('claim'))return '2026-12-30T00:00:00Z';
- if(n.endsWith('done'))return done;
- done.push(p.p_id);
- },fetcher:async(url,options)=>{
- if(url.includes('?'))return Response.json({data:[msg]});
- if(url.endsWith(msg.id))return Response.json(msg);
- assert.equal(options.headers['Idempotency-Key'],'edb-contact/'+msg.id);
- calls++;return calls===1?new Response('',{status:429}):Response.json({id:'22222222-2222-4222-b222-222222222222'});
- }};
- assert.equal((await forwardSupport(opt)).failed,1);
- assert.equal((await forwardSupport(opt)).sent,1);
- assert.equal((await forwardSupport(opt)).sent,0);
- assert.equal(calls,2);
-});
-
 test('rascunho leva cliente em Para e somente atendimento em Cc',()=>{
  const m=envelope({...msg,from:'ana+edb@example.com',subject:'Pedido &bcc=teste@example.com',text:'<img src=x> & "oi"'});
  const link=new URL(m.html.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&'));
@@ -44,4 +26,57 @@ test('rascunho leva cliente em Para e somente atendimento em Cc',()=>{
  assert.equal(m.cc,undefined);
  assert.equal(m.reply_to,'ana+edb@example.com');
  assert.equal(envelope({...msg,from:'Suporte - LBTHUB <contato@lbthub.com>',cc:msg.to}),null);
+});
+const outbound='22222222-2222-4222-b222-222222222222';
+function fixture(){
+ const f={state:null,posts:[],events:[],alerts:[],health:{},scan:true,event:'delivered'};
+ const since='2026-12-30T00:00:00Z';
+ f.run=()=>forwardSupport({key:'dummy',auth:'Bearer '+'f'.repeat(64),wait:async()=>{},rpc:async(n,{op,ids})=>{
+  if(n.endsWith('claim'))return since;
+  if(n.endsWith('health'))return f.health;
+  f.events.push(op);
+  if(op==='cursor')return {since};
+  if(op==='page'&&ids.length&&!f.state)f.state={id:msg.id};
+  if(op==='work')return f.state&&!f.closed?[f.state]:[];
+  if(op==='sent')f.state.out=ids[1];
+  if(['delivered','review','ignored'].includes(op))f.closed=true;
+  if(op==='alerted')f.health.alert_due=false;
+ },fetcher:async(url,options)=>{
+  if(url.includes('?')){
+   if(!f.scan)throw Error('HTTP2');
+   return Response.json({data:[msg]});
+  }
+  if(url.endsWith('/'+msg.id))return Response.json(msg);
+  if(url.endsWith('/'+outbound))return Response.json({id:outbound,to:['contato@lbthub.com'],last_event:f.event});
+  const body=JSON.parse(options.body);
+  if(body.to.length===2){f.alerts.push(body);return Response.json({id:outbound})}
+  f.posts.push(options.headers['Idempotency-Key']);
+  if(f.failPost)return new Response('',{status:429});
+  return Response.json({id:outbound});
+ }});
+ return f;
+}
+test('falha de transporte, erro temporário e nova tentativa sem duplicidade',async()=>{
+ const f=fixture();f.scan=false;assert.equal((await f.run()).failed,1);
+ f.scan=true;f.failPost=true;assert.equal((await f.run()).failed,1);
+ f.failPost=false;f.scan=false;assert.equal((await f.run()).sent,1);
+ f.scan=true;f.event='sent';assert.equal((await f.run()).confirmed,0);
+ f.event='delivered';assert.equal((await f.run()).confirmed,1);
+ assert.equal((await f.run()).sent,0);
+ assert.deepEqual(f.posts,Array(2).fill('edb-contact/'+msg.id));
+});
+test('devolução exige atenção e alerta sem dados pessoais, sem repetir o envio',async()=>{
+ const f=fixture();await f.run();f.health={late:1,alert_due:true};f.event='bounced';
+ assert.equal((await f.run()).review,1);await f.run();
+ assert.equal(f.alerts.length,1);assert.equal(f.posts.length,1);
+ assert.deepEqual(f.alerts[0].to,['adson@lbthub.com','kauan@lbthub.com']);
+ assert.doesNotMatch(JSON.stringify(f.alerts[0]),/ana@|Dúvida|Teste/);
+});
+test('envio antigo com resultado incerto não é reenviado automaticamente',async()=>{
+ const f=fixture();f.state={id:msg.id,uncertain:true};assert.equal((await f.run()).review,1);
+ assert.equal(f.posts.length,0);
+});
+test('alerta quando a consulta está atrasada mesmo sem novos envios',async()=>{
+ const f=fixture();f.health={stale:true,alert_due:true};f.scan=false;
+ await f.run();assert.equal(f.alerts.length,1);
 });
