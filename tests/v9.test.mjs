@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createV9,claims,authorizedBearer,freshMFA} from '../lib/v9.mjs';
 import {shell,productCards,adminMFA} from '../public/admin-v9.mjs';
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',session='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const token=(c={})=>'e30.'+Buffer.from(JSON.stringify({sub:user,session_id:session,exp:Math.floor(Date.now()/1000)+600,aal:'aal1',...c})).toString('base64url')+'.test';
+const token=(c={})=>'e30.'+Buffer.from(JSON.stringify({sub:user,amr:[{method:'password'}],session_id:session,exp:Math.floor(Date.now()/1000)+600,aal:'aal1',...c})).toString('base64url')+'.test';
 const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only',SUPABASE_PUBLISHABLE_KEY:'test-public'};
 function fixture({mfa,state={active:true,admin:true,aal:'aal1',factors:[]},rate=true}={}){const calls=[];const config={...env};if(mfa!==undefined)config.EDB_ADMIN_MFA_REQUIRED=String(mfa);const v=createV9({env:config,rpc:async(n,a)=>{calls.push({n,a});return n==='edb_session_status'?state:rate},db:async()=>[],current:async()=>{throw Object.assign(Error('Sem sessão'),{status:401})}});return {v,calls}}
 test('V9 rejects mismatched, expired and malformed session claims',()=>{for(const t of [token({sub:session}),token({exp:1}),'invalid',token({session_id:'x'})])assert.throws(()=>claims(t,user),{status:401})});
@@ -99,4 +99,8 @@ test('selecionar todos marca os rascunhos visíveis e acompanha seleção parcia
  }finally{
   delete globalThis.document;
  }
+});
+test('link de biblioteca nunca autoriza o painel mesmo para e-mail de administrador',async()=>{
+ const {v}=fixture();
+ await assert.rejects(v.guard({id:user},token({amr:[{method:'otp'}]}),{method:'POST'},true),{status:403});
 });

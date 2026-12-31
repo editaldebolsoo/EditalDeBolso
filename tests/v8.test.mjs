@@ -232,7 +232,7 @@ test('link antigo e retorno da compra exibem as seções do produto e preservam 
  assert.doesNotMatch(purchase.html,/class="edb-sales"/);
 });
 
-test('checkout inclui o formulário de oito caracteres e os adicionais no HTML inicial',async()=>{
+test('checkout inclui o acesso sem senha e os adicionais no HTML inicial',async()=>{
  const cover={id:c,kind:'cover',mime:'image/webp'};
  const product={id:a,name:'Resumos',org:'IBGE',description:'Material de teste.',price_cents:1990,landing:{bump_product_ids:[b]},materials:[{id:c}],edb_preview_assets:[cover]};
  const v8=createV8({env:{MP_MODE:'test'},db:async route=>route.includes('id=in.')
@@ -242,8 +242,8 @@ test('checkout inclui o formulário de oito caracteres e os adicionais no HTML i
  request.url.search=new URLSearchParams({slug:'resumos-'+a,view:'checkout'});
  const {html,status}=await v8.route(request);
  assert.equal(status,200);
- assert.match(html,/data-form="purchase-account"/);
- assert.match(html,/minlength="8"/);
+ assert.match(html,/data-act="purchase-auth"/);
+ assert.doesNotMatch(html,/name="password"/);
  assert.match(html,/Combo extra/);
  assert.match(html,/janela anônima, sem entrar no Mercado Pago/);
  assert.match(html,/Resumo do pedido/);
@@ -292,8 +292,8 @@ test('checkout de visitante mostra apenas o e-mail e habilita o botão de pagame
  assert.match(html,/data-purchase-addon/);
  assert.doesNotMatch(html,/Pagamento de teste|janela anônima/);
  const returning=purchaseMarkup(product,{paymentsEnabled:true,guestCheckout:true,authMode:'login'});
- assert.match(returning,/name="password"/);
- assert.match(returning,/Continuar só com e-mail/);
+ assert.doesNotMatch(returning,/name="password"/);
+ assert.match(returning,/Acessar biblioteca/);
 });
 
 

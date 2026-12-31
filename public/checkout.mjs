@@ -19,16 +19,12 @@ function orderSummary(product,items){
 }
 
 export function purchaseMarkup(product,{
- backUrl='/',paymentsEnabled=false,guestCheckout=false,mode,account=null,owned=new Set(),selected=new Set(),authMode='signup',authEmail='',confirmation='',booting=false
+ backUrl='/',paymentsEnabled=false,guestCheckout=false,mode,account=null,owned=new Set(),selected=new Set(),authEmail='',booting=false
 }={}){
  const title=product.landing?.commercial_title||product.name;
   const canPay=paymentsEnabled&&!owned.has(product.id);
   const options=availableAddons(product,owned);
-  const guest=guestCheckout&&!account&&authMode!=='login';
-  const registering=!guestCheckout&&authMode==='signup';
-  const passwordAttrs=registering
-   ?'required autocomplete="new-password" minlength="8" maxlength="128"'
-   :'required autocomplete="current-password" maxlength="128"';
+  const guest=guestCheckout&&!account;
   const accountDetails=`<section class="purchase-card">
     <h2>Seus dados</h2>
     ${account?`
@@ -37,20 +33,10 @@ export function purchaseMarkup(product,{
       ${field('E-mail para receber o acesso','email','email',authEmail,'form="purchase-pay" required autocomplete="email" maxlength="254" aria-describedby="purchase-email-note"')}
       <p id="purchase-email-note" class="purchase-email-note">Após a confirmação do pagamento, enviamos o <strong>link de acesso</strong> para este e-mail.</p>
       <div class="purchase-guest-actions">
-        <button type="button" data-act="purchase-auth" class="btn outline small purchase-guest-login">Já tenho conta <span aria-hidden="true">→</span></button>
+        <button type="button" data-act="purchase-auth" class="btn outline small purchase-guest-login">Já comprei · Acessar biblioteca</button>
       </div>`:`
-      <p class="sub">Use seu e-mail para acessar os materiais após o pagamento.</p>
-      ${confirmation?`<p class="notice" role="status">${esc(confirmation)}</p>`:''}
-      <form method="post" data-form="purchase-account" class="purchase-account-form">
-        ${field('E-mail','email','email',authEmail,'required autocomplete="username" maxlength="254"')}
-        ${field('Senha','password','password','',passwordAttrs)}
-        <button class="btn dark" type="submit">${registering?'Criar conta':'Entrar'}</button>
-        <p class="error-message" role="alert"></p>
-      </form>
-      <div class="purchase-account-actions">
-        <button type="button" data-act="purchase-auth" class="purchase-text-button">${guestCheckout?'Continuar só com e-mail':registering?'Já tenho conta':'Criar uma conta'}</button>
-        ${registering?'':'<button type="button" data-act="auth" data-id="recover" class="purchase-text-button">Esqueci minha senha</button>'}
-      </div>`}
+      <p class="sub">Use o e-mail da compra para acessar a biblioteca.</p>
+      <button type="button" class="btn outline" data-act="purchase-auth">Receber link por e-mail</button>`}
   </section>`;
   const summary=orderSummary(product,itemsFor(product,paymentsEnabled,owned,selected));
   return `
@@ -79,14 +65,14 @@ export function purchaseMarkup(product,{
             <button class="btn primary" type="submit" ${account||guest?'':'disabled'}>Ir para o Mercado Pago</button>
             <p class="error-message" role="alert"></p>
           </form>
-          <p class="sub">${account||guest?'Escolha o meio de pagamento no Mercado Pago.':'Entre na sua conta para continuar ao pagamento.'}</p>`:''}
+          <p class="sub">${account||guest?'Escolha o meio de pagamento no Mercado Pago.':'Confirme o acesso pelo e-mail para continuar.'}</p>`:''}
         <p class="sub"><a href="/politica.html" target="_blank" rel="noopener">Política de compra e reembolso</a></p>
       </section>
     </div>`;
 }
 
-export function createPurchase({root,request,view,getConfig,getAccount,login,redirect,track,context}){
- let product=null,backUrl='/',selected=new Set(),owned=new Set(),authMode='signup',authEmail='',confirmation='';
+export function createPurchase({root,request,view,getConfig,getAccount,redirect,track,context}){
+ let product=null,backUrl='/',selected=new Set(),owned=new Set(),authEmail='';
  const storageKey='edb_purchase';
 
  function readDraft(){
@@ -110,7 +96,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
  function render(){
   const {paymentsEnabled,guestCheckout,mode}=getConfig();
   root.innerHTML=purchaseMarkup(product,{
-   backUrl,paymentsEnabled,guestCheckout,mode,account:getAccount(),owned,selected,authMode,authEmail,confirmation
+   backUrl,paymentsEnabled,guestCheckout,mode,account:getAccount(),owned,selected,authEmail
   });
  }
 
@@ -132,7 +118,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
   selected=new Set(draft.product===id&&Array.isArray(draft.items)?draft.items.filter(item=>product.bumps.some(option=>option.id===item)):[]);
   const initialLayout=initialProduct&&root.querySelector('.purchase-layout[inert]');
   const {paymentsEnabled,guestCheckout,mode}=getConfig();
-  if(initialLayout&&!selected.size&&!getAccount()&&authMode==='signup'&&
+  if(initialLayout&&!selected.size&&!getAccount()&&
      initialProduct.paymentsEnabled===paymentsEnabled&&initialProduct.guestCheckout===guestCheckout&&initialProduct.mode===mode){
    initialLayout.removeAttribute('inert');
    initialLayout.removeAttribute('aria-busy');
@@ -150,33 +136,10 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
   updateSummary();
  });
 
- function changeAuthMode(){
-  authEmail=root.querySelector('input[name="email"]')?.value||authEmail;
-  authMode=authMode==='login'?'signup':'login';
-  confirmation='';
-  render();
-  root.querySelector('input[name="email"]')?.focus();
- }
-
- async function authenticate(details){
-  authEmail=details.email;
-  if(authMode==='signup'&&!getConfig().guestCheckout){
-   await request('signup',details);
-   authMode='login';
-   confirmation='Confirme o cadastro pelo link no seu e-mail. Depois, volte para esta página e entre para continuar.';
-   render();
-   root.querySelector('input[name="password"]')?.focus();
-   return;
-  }
-  await login(details);
-  await refreshAccount();
-  root.querySelector('[data-form="purchase-pay"] button')?.focus();
- }
-
  async function pay(address){
   const account=getAccount();
   const guest=!account&&getConfig().guestCheckout;
-  if(!account&&!guest)throw Error('Entre na sua conta para continuar.');
+  if(!account&&!guest)throw Error('Confirme o e-mail para continuar.');
   const guestEmail=guest?String(address||'').trim().toLowerCase():null;
   if(guest&&!guestEmail)throw Error('Informe o e-mail para receber o material.');
   const items=chosen(),products=items.map(item=>item.id);
@@ -199,5 +162,5 @@ export function createPurchase({root,request,view,getConfig,getAccount,login,red
   }
  }
 
- return {show,refreshAccount,changeAuthMode,authenticate,pay};
+ return {show,refreshAccount,pay};
 }

@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {cre
 const user='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',product='cccccccc-cccc-4ccc-8ccc-cccccccccccc',order='dddddddd-dddd-4ddd-8ddd-dddddddddddd',material='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',key='ffffffff-ffff-4fff-8fff-ffffffffffff';
 const mpOrder='ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9';
 const mpLink='https://www.mercadopago.com.br/checkout/v1/redirect?order_id='+mpOrder;
-const token='e30.'+Buffer.from(JSON.stringify({sub:user,session_id:key,exp:Math.floor(Date.now()/1000)+3600,aal:'aal1'})).toString('base64url')+'.test';
+const token='e30.'+Buffer.from(JSON.stringify({sub:user,amr:[{method:'password'}],session_id:key,exp:Math.floor(Date.now()/1000)+3600,aal:'aal1'})).toString('base64url')+'.test';
 const env={EDB_ADMIN_MFA_REQUIRED:'false',APP_URL:'https://edital.example.com',SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'secret-service',SUPABASE_PUBLISHABLE_KEY:'public-key',MP_ACCESS_TOKEN:'mp-token',MP_WEBHOOK_SECRET:'webhook-secret',MP_COLLECTOR_ID:'123',PAYMENTS_ENABLED:'true',MP_MODE:'test'};
 const response=(data,status=200)=>new Response(data===null?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90',offer=null,linked=false,catalogProducts=[],guestCheckout=false,mail=false}={}){const calls=[],state={access:owned,order:{id:order,customer_id:user,payment_mode:'test',total_cents:1990,payment_status:'pending',access_override:'default',preference_id:linked?mpOrder:null,checkout_url:linked?mpLink:null},audit:[],revoked:false,settings:null,products:structuredClone(catalogProducts)};const fake=async(raw,opts={})=>{const u=new URL(raw),p=u.pathname,b=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body:b,opts});const method=opts.method||'GET';if(p==='/auth/v1/user'&&method==='GET'){if(opts.headers.Authorization!=='Bearer '+token)return response({},401);return response({id:user,email:'aluno@example.com',email_confirmed_at:'2026-12-01'})}if(p==='/auth/v1/signup')return response({},201);if(p==='/auth/v1/otp')return response({});if(p==='/auth/v1/admin/generate_link')return response({hashed_token:'example_token_hash_length_over_32_characters'});if(u.hostname==='api.resend.com'&&p==='/emails')return response({id:other});if(p==='/auth/v1/verify'||p==='/auth/v1/token')return response({access_token:token,refresh_token:'refresh-token',expires_in:3600,user:{id:user,email:'aluno@example.com',email_confirmed_at:'yes'}});if(p.endsWith('/rpc/edb_admin_snapshot'))return response({orders:[],products:[],customers:[],audit:[],webhooks:[],grants:[],admins:[]});if(p.endsWith('/rpc/edb_catalog_action'))return response({ok:true,changed:true});if(p.endsWith('/rpc/edb_rate_take'))return response(true);if(p.endsWith('/rpc/edb_session_status'))return response({active:!state.revoked,admin:isAdmin,aal:'aal1',factors:[]});if(p==='/rest/v1/edb_security_log'||p==='/rest/v1/edb_download_log')return response(null,201);if(p.endsWith('/rpc/edb_logout_session')){state.revoked=isAdmin;return response(isAdmin)}if(p==='/auth/v1/logout')return response(null,204);if(p==='/rest/v1/edb_store_settings'){if(method==='POST'){state.settings=b;return response(null,201)}return response(state.settings?[state.settings]:[])}if(p==='/rest/v1/admins')return response(isAdmin?[{user_id:user}]:[]);if(p==='/rest/v1/customers')return response(method==='GET'?[{id:user}]:null,method==='GET'?200:201);if(p.endsWith('/rpc/accessible_products'))return response(state.access?[{product_id:product}]:[]);if(p.endsWith('/rpc/create_checkout')||p.endsWith('/rpc/edb_create_offer_checkout')||p.endsWith('/rpc/edb_create_guest_checkout')){
@@ -52,7 +52,7 @@ function webhook(body={type:'order',data:{id:mpOrder}},queryId=mpOrder){
 }
 test('sem credenciais: loja não recebe pedidos, catálogo vazio e health informa bloqueio',async()=>{const b=createBackend({APP_URL:'http://localhost:3000'},async()=>{throw Error('never')});const h=await b.dispatch(req('health'));assert.equal(h.data.databaseConfigured,false);assert.equal(h.data.paymentsEnabled,false);assert.deepEqual((await b.dispatch(req('catalog'))).data,[]);await assert.rejects(()=>b.dispatch({...req('checkout',{products:[product],key}),headers:{origin:'http://localhost:3000','content-type':'application/json'}}),{status:503})});
 test('CSRF bloqueado antes de consultar serviços',async()=>{const f=fixture();await assert.rejects(()=>f.backend.dispatch(req('checkout',{products:[product],key},{origin:'https://attacker.example'})),{status:403});assert.equal(f.calls.length,0)});
-test('login devolve cookies HttpOnly, Secure e não devolve tokens no JSON',async()=>{const f=fixture();const r=await f.backend.dispatch(req('login',{email:'aluno@example.com',password:'valid-password'}));assert.equal(r.data.email,'aluno@example.com');assert.equal(r.data.access_token,undefined);assert.equal(r.cookies.length,2);r.cookies.forEach(c=>{assert.match(c,/HttpOnly/);assert.match(c,/Secure/)})});
+test('login devolve cookies HttpOnly, Secure e não devolve tokens no JSON',async()=>{const f=fixture({isAdmin:true});const r=await f.backend.dispatch(req('login',{email:'aluno@example.com',password:'valid-password'}));assert.equal(r.data.email,'aluno@example.com');assert.equal(r.data.access_token,undefined);assert.equal(r.cookies.length,2);r.cookies.forEach(c=>{assert.match(c,/HttpOnly/);assert.match(c,/Secure/)})});
 test('checkout ignora preço enviado pelo navegador e usa pedido/itens persistidos',async()=>{const f=fixture();const r=await f.backend.dispatch(req('checkout',{products:[product],key,total_cents:1}));assert.equal(r.status,201);assert.equal(r.data.url,mpLink);assert.equal(f.state.order.preference_id,mpOrder);const c=f.calls.find(x=>x.url.pathname==='/v1/orders');assert.equal(c.body.items[0].unit_price,'19.90');assert.equal(c.body.total_amount,'19.90');assert.equal(c.opts.headers['X-Idempotency-Key'],order);assert.equal(c.body.external_reference,order);assert.equal(f.calls.find(x=>x.url.pathname.endsWith('create_checkout')).body.p_mode,'test');assert.equal(f.state.order.payment_status,'pending');assert.equal(f.state.access,false)});
 test('compra individual envia o material e o adicional selecionado no mesmo pedido do Mercado Pago',async()=>{
  const offer={id:other,name:'Simulado complementar',price_cents:1000,materials:[{id:material}]};
@@ -199,13 +199,14 @@ test('health identifica a chave de habilitação em vez de confundir com o modo'
 });
 
 
-test('cadastro aceita oito caracteres e recusa senhas mais curtas',async()=>{
+test('clientes não podem criar senha ou entrar por senha',async()=>{
  const f=fixture();
- await assert.rejects(()=>f.backend.dispatch(req('signup',{email:'cliente@example.com',password:'Xy45!Az'})),{status:400});
- const result=await f.backend.dispatch(req('signup',{email:'cliente@example.com',password:'Xy45!Az0'}));
- assert.equal(result.status,201);
- assert.equal(f.calls.filter(call=>call.url.pathname==='/auth/v1/signup').length,1);
+ const data={email:'cliente@example.com',password:'valid-password'};
+ await assert.rejects(f.backend.dispatch(req('signup',data)),{status:410});
+ await assert.rejects(f.backend.dispatch(req('login',data)),{status:403});
+ assert.ok(!f.calls.some(c=>c.url.pathname==='/auth/v1/signup'));
 });
+
 
 
 test('visitante cria pedido com e-mail e adicional sem autenticação ou envio prévio',async()=>{
@@ -328,4 +329,11 @@ test('estorno via webhook invalida inclusive lote preparado antes da notificaç�
  await assert.rejects(f.backend.dispatch(req('library/downloads',{product})),{status:403});
  await assert.rejects(f.backend.dispatch(req('library/downloads',{all:true})),{status:404});
  assert.ok(!f.calls.some(c=>c.url.pathname.startsWith('/storage/')));
+});
+test('ações de clientes exigem permissão administrativa',async()=>{
+ const f=fixture();
+ for(const action of ['list','history','register','block','invite','delete','sessions','grant']){
+  await assert.rejects(f.backend.dispatch(req('admin/clients',{action,id:user})),{status:403});
+ }
+ assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('edb_client_admin')));
 });
