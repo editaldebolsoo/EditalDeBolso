@@ -16,7 +16,7 @@ export function clientsPanel({request,modal,close,toast,getAdmin,reloadAdmin,esc
    if(turn!==generation||!target.isConnected)return;
    clients=data.slice(0,30);
    target.innerHTML=`<div class="row spread"><form class="row" data-form="client-find" method="post">
-   <input type="search" name="search" value="${esc(search)}" aria-label="Pesquisar por e-mail" placeholder="Buscar por e-mail" maxlength="254"><button class="btn outline small">Buscar</button></form>
+   <input type="search" name="search" value="${esc(search)}" aria-label="Pesquisar por e-mail" placeholder="Buscar por e-mail" maxlength="254"><button type="submit" class="btn outline small">Buscar</button></form>
    ${btn('Cadastrar cliente','client-register','','primary')}</div>
    <p class="sub">Acesso por link pessoal, sem senha. O cadastro não libera produtos nem envia e-mails automaticamente.</p>`+
    (clients.length?table(['Cliente','Cadastro','Pedidos','Situação','Atendimento'],clients.map(c=>[esc(c.email),date(c.created_at),String(c.purchases),

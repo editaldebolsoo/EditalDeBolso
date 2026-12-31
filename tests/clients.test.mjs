@@ -57,3 +57,12 @@ test('ações do painel, histórico e confirmação de exclusão',async()=>{
   await assert.rejects(ui.submit('delete',{confirm:'outro@example.com'},id));
  }finally{delete globalThis.document}
 });
+test('novos formulários têm botão explícito para o controlador de envio',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ for(const [name,form] of [['app.js','library-link'],['app.js','recover'],['clients.mjs','client-find']]){
+  const source=await readFile(new URL('../public/'+name,import.meta.url),'utf8');
+  const markup=source.split('data-form="'+form+'"')[1].split('</form>')[0];
+  assert.match(markup,/<button [^>]*type="submit"/);
+  assert.doesNotMatch(markup,/name="password"/);
+ }
+});
