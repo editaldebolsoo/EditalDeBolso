@@ -18,6 +18,7 @@ function orderSummary(product,items){
  };
 }
 
+export const reminderMarkup=()=>'<label class="edb-reminder"><input type="checkbox" data-reminder> <span>Quero um único lembrete por e-mail após 24 horas se eu não concluir a compra.</span></label>';
 export function purchaseMarkup(product,{
  backUrl='/',paymentsEnabled=false,guestCheckout=false,mode,account=null,owned=new Set(),selected=new Set(),authEmail='',booting=false,reminders=false
 }={}){
@@ -63,7 +64,7 @@ export function purchaseMarkup(product,{
         <div class="purchase-total"><span>Total</span> <strong data-purchase-total aria-live="polite" aria-atomic="true">${summary.total}</strong></div>
         ${canPay?`
           <form method="post" id="purchase-pay" data-form="purchase-pay">
-            ${account&&reminders?'<label><input type="checkbox" data-reminder> Quero receber um único lembrete por e-mail após uma hora se o pagamento continuar pendente.</label>':''}
+            ${(account||guest)&&reminders?reminderMarkup():''}
             <button class="btn primary" type="submit" ${account||guest?'':'disabled'}>Ir para o Mercado Pago</button>
             <p class="error-message" role="alert"></p>
           </form>
@@ -157,7 +158,7 @@ export function createPurchase({root,request,view,getConfig,getAccount,redirect,
   const apply=root.querySelector('[data-apply]');if(apply)apply.disabled=true;
   options.forEach(input=>{input.disabled=true});
   try{
-   const payment=await request('checkout',{products,primary:product.id,offered_products:offeredProducts,expected_total_cents:total,key,...promotion,...(account&&root.querySelector('[data-reminder]')?.checked?{reminder:true}:{}),...(guest?{guest_email:guestEmail}:{}),...context()});
+   const payment=await request('checkout',{products,primary:product.id,offered_products:offeredProducts,expected_total_cents:total,key,...promotion,...(root.querySelector('[data-reminder]')?.checked?{reminder:true}:{}),...(guest?{guest_email:guestEmail}:{}),...context()});
    await redirect(products,payment,items);
   }catch(error){
    if(error.status===401&&!getAccount())await refreshAccount();
