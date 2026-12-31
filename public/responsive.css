@@ -275,3 +275,16 @@ body:has(#cookie-notice:not([hidden])):not(:has(.policies)) footer {padding-bott
  .v92-mobile-nav {position:static}
  .v9-sidebar {max-height:none}
 }
+
+.edb-coupon{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin:16px 0}
+.edb-coupon .field{min-width:0;display:grid;gap:6px;font-size:14px;font-weight:650}
+.edb-coupon input{width:100%;min-width:0;min-height:44px;text-transform:uppercase;font-size:16px}
+.edb-coupon input::placeholder{text-transform:none}
+.edb-coupon [data-apply]{min-height:44px;width:auto;min-width:84px}
+.edb-coupon [data-result]{grid-column:1/-1;font-size:14px;color:#214a62;line-height:1.45;margin:0}
+.edb-coupon [data-result]:empty{display:none}
+.edb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin:18px 0}
+.edb-kpis div{background:#f1f5f9;border-radius:10px;padding:14px}
+.edb-kpis strong{display:block;font-size:20px;color:#14253a}
+#edb-generate .sub,#edb-generate .form-grid{margin:16px 0}
+@media(max-width:365px){.edb-coupon{grid-template-columns:1fr}.edb-coupon [data-apply]{width:100%}}
