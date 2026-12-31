@@ -276,7 +276,7 @@ async function loadLibrary(){
   if(version===libraryVersion&&page==='library'&&me?.id===account)root.innerHTML=empty('Falha ao carregar',error.message,btn('Tentar novamente','library'));
  }finally{if(version===libraryVersion)root.removeAttribute('aria-busy')}
 }
-function table(h,rows){return `<div class="table-scroll" tabindex="0" role="region" aria-label="Tabela com rolagem horizontal"><table class="data-table"><thead><tr>${h.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+function table(h,rows){return `<div class="table-scroll" tabindex="0" role="region" aria-label="Registros"><table class="data-table record-table"><thead><tr>${h.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map((x,i)=>`<td data-label="${esc(h[i])}">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 let adminPending=null;
 function adminSkeleton(){return '<div class="v93-skeleton" role="status" aria-label="Carregando painel"><div class="v93-sk-grid">'+Array.from({length:4},()=>'<div class="panel"><i></i><b></b><i></i></div>').join('')+'</div><div class="panel v93-sk-body"><i></i>'+Array.from({length:4},()=>'<b></b>').join('')+'</div><span class="sr-only">Carregando informações do painel…</span></div>'}
 async function loadAdmin(){
