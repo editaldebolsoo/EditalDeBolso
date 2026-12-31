@@ -92,3 +92,18 @@ test('clientes recentes sem pedidos, limite de consulta e falha de identificaç�
  assert.equal(result.customers[1000].deleted_customer,closed);
  assert.equal(historyName({},'uuid@deleted.invalid'),'Usuário excluído · E-mail histórico indisponível');
 });
+
+test('compra e biblioteca usam o contato fixo para respostas, inclusive em modo de teste',()=>{
+ const support='contato@editaldebolso.lbthub.com';
+ for(const mode of [false,true]){
+  const options={accessUrl,siteUrl,orderUrl:siteUrl,items:[{title:'Outro <outro@example.com>',price_cents:1990}],total:1990,test:mode,reply_to:'outro@example.com'};
+  for(const message of [purchaseEmail(options),libraryEmail(options)]){
+   assert.equal(message.reply_to,support);
+   assert.ok(message.html.includes('href="mailto:'+support+'"'));
+   assert.ok(message.text.includes(support));
+   assert.equal(Object.hasOwn(message,'from'),false);
+   assert.equal(Object.hasOwn(message,'to'),false);
+   assert.equal(message.html.split(secret).length,2);
+  }
+ }
+});
