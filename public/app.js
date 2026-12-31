@@ -1,6 +1,6 @@
 import {createUI,productPath,marketingPath,contestsWithCounts,materialKinds as kinds} from './v8.mjs';
 import {createPurchase} from './checkout.mjs';
-import {createLibrary} from './library.mjs?v=refund1';
+import {createLibrary} from './library.mjs';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cash=c=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(c/100),date=v=>new Date(v).toLocaleString('pt-BR');
 const labels={approved:'Aprovado',pending:'Pendente',rejected:'Recusado',refunded:'Estornado',charged_back:'Chargeback',in_mediation:'Em análise',cancelled:'Cancelado'},state=s=>`<span class="state ${esc(s)}">${esc(labels[s]||s)}</span>`,override=s=>({default:'Automático',grant:'Liberado manualmente',block:'Bloqueado'}[s]||s);
