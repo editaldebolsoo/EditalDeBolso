@@ -1,13 +1,14 @@
 import {createUI,productPath,marketingPath,contestsWithCounts,materialKinds as kinds} from './v8.mjs';
 import {createPurchase} from './checkout.mjs';
-import {createLibrary} from './library.mjs';
+import {createLibrary} from './library.mjs?v=refund1';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cash=c=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(c/100),date=v=>new Date(v).toLocaleString('pt-BR');
 const labels={approved:'Aprovado',pending:'Pendente',rejected:'Recusado',refunded:'Estornado',charged_back:'Chargeback',in_mediation:'Em análise',cancelled:'Cancelado'},state=s=>`<span class="state ${esc(s)}">${esc(labels[s]||s)}</span>`,override=s=>({default:'Automático',grant:'Liberado manualmente',block:'Bloqueado'}[s]||s);
 const icons={cart:'<path d="M3 3h2l2 12h12l2-9H6M9 20h.01M18 20h.01"/>',arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',check:'<path d="m5 12 4 4L19 6"/>',shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11zM9 12l2 2 4-4"/>',book:'<path d="M4 4h7l1 2 1-2h7v15h-7l-1 2-1-2H4z"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>'};document.querySelectorAll('[data-icon]').forEach(e=>{e.innerHTML=`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[e.dataset.icon]||''}</svg>`});
 let config={databaseConfigured:false,paymentsEnabled:false,guestCheckout:false,mode:'test',seller:{}},products=[],me=null,page='store',category='Todos',authNext='',cart=[],key=null,admin=null,tab='overview',busy=false,refreshPromise=null,timer,catalogReady=false,catalogRequest=null;
 try{const c=JSON.parse(localStorage.getItem('edb_cart')||'[]');if(Array.isArray(c))cart=c.filter(v=>typeof v==='string');key=sessionStorage.getItem('edb_key')}catch{}
-async function request(route,body,retry=true){const r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'same-origin'});const d=await r.json().catch(()=>({error:'Servidor indisponível.'}));if(r.status===401&&d?.code!=='SESSION_ABSENT'&&retry&&!['login','signup','recover','reset','refresh','logout'].includes(route)){try{refreshPromise??=request('refresh',{},false).finally(()=>refreshPromise=null);await refreshPromise;return request(route,body,false)}catch{me=null;admin=null;library.reset();renderUser();if(page==='admin'||page==='admin-entry'){close();$('admin-content').replaceChildren();adminEntry()}}}if(!r.ok){
+async function request(route,body,retry=true){const r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'same-origin'});if(route==='download'&&r.ok&&r.headers.get('content-type')?.startsWith('application/pdf'))return r;
+ const d=await r.json().catch(()=>({error:'Servidor indisponível.'}));if(r.status===401&&d?.code!=='SESSION_ABSENT'&&retry&&!['login','signup','recover','reset','refresh','logout'].includes(route)){try{refreshPromise??=request('refresh',{},false).finally(()=>refreshPromise=null);await refreshPromise;return request(route,body,false)}catch{me=null;admin=null;library.reset();renderUser();if(page==='admin'||page==='admin-entry'){close();$('admin-content').replaceChildren();adminEntry()}}}if(!r.ok){
  if(page==='admin'&&me?.admin&&route.startsWith('admin/')&&['MFA_REQUIRED','STEP_UP_REQUIRED'].includes(d.code))await showAdminMFA();
  throw Object.assign(Error(d.error||'Não foi possível concluir.'),{code:d.code,status:r.status});
 }return d;}
@@ -225,13 +226,36 @@ async function openPayment(ids,payment,items){
  await v8.checkoutEvent(ids,payment.id,items);
  location.assign(url.href);
 }
+let libraryVersion=0,ownedKey=null,checkingAccess=false;
+const ownershipKey=ids=>[...ids].sort().join(',');
+async function checkAccess(){
+ if(checkingAccess||page!=='library'||!me||document.hidden||ownedKey===null)return;
+ const version=libraryVersion,account=me.id;
+ checkingAccess=true;
+ try{
+  const {owned}=await request('library?ownership=1');
+  if(version!==libraryVersion||page!=='library'||me?.id!==account)return;
+  if(ownershipKey(owned)!==ownedKey){
+   toast('O acesso aos seus materiais mudou. Confira seus pedidos.');
+   await loadLibrary();
+  }
+ }catch{/* The next check will retry. Downloads always require server authorization. */}
+ finally{checkingAccess=false}
+}
+document.addEventListener('visibilitychange',checkAccess);
+window.addEventListener('pageshow',checkAccess);
+window.addEventListener('focus',checkAccess);
+setInterval(checkAccess,20000);
 async function loadLibrary(){
+ const version=++libraryVersion;
+ ownedKey=null;
  const root=$('library-content'),account=me?.id;
  root.setAttribute('aria-busy','true');
  root.innerHTML='<p class="library-empty" role="status">Carregando sua biblioteca…</p>';
  try{
   const data=await request('library');
-  if(page!=='library'||me?.id!==account)return;
+  if(version!==libraryVersion||page!=='library'||me?.id!==account)return;
+  ownedKey=ownershipKey(data.products.map(p=>p.id));
   library.render(data);
   if(data.orders.some(order=>order.payment_status==='approved'&&order.payment_mode===config.mode&&order.order_items.some(item=>cart.includes(item.product_id)))){
    const owned=new Set(data.products.map(product=>product.id));
@@ -240,8 +264,8 @@ async function loadLibrary(){
    safeCart();
   }
  }catch(error){
-  if(page==='library'&&me?.id===account)root.innerHTML=empty('Falha ao carregar',error.message,btn('Tentar novamente','library'));
- }finally{root.removeAttribute('aria-busy')}
+  if(version===libraryVersion&&page==='library'&&me?.id===account)root.innerHTML=empty('Falha ao carregar',error.message,btn('Tentar novamente','library'));
+ }finally{if(version===libraryVersion)root.removeAttribute('aria-busy')}
 }
 function table(h,rows){return `<div class="table-scroll" tabindex="0" role="region" aria-label="Tabela com rolagem horizontal"><table class="data-table"><thead><tr>${h.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 let adminPending=null;
@@ -329,7 +353,7 @@ const purchase=createPurchase({
  track:(name,item)=>item&&v8.event(name,item.id,item),context:v8.context
 });
 const library=createLibrary({
- root:$('library-content'),request,getConfig:()=>config,notify:toast,statusBadge:state,accessLabel:override
+ root:$('library-content'),request,getConfig:()=>config,notify:toast,statusBadge:state,accessLabel:override,refresh:checkAccess
 });
 init().catch(e=>{$('products').innerHTML=empty('Catálogo indisponível','Atualize a página para tentar novamente.');toast(e.message)});
 

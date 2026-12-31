@@ -40,7 +40,7 @@ function orderCard(order,config,statusBadge,accessLabel){
   </summary>
   <div class="library-order-details">
    <ul>${order.order_items.map(item=>`<li><span>${esc(item.title)}</span><span>${cash.format(item.price_cents/100)}</span></li>`).join('')}</ul>
-   <p class="library-muted">Acesso ${esc(String(accessLabel(order.access_override)??'').toLowerCase())}</p>
+   <p class="library-muted">${order.access_override==='default'&&['refunded','charged_back','in_mediation'].includes(order.payment_status)?'Acesso suspenso neste pedido.':'Acesso '+esc(String(accessLabel(order.access_override)??'').toLowerCase())}</p>
    <p class="library-order-id"><span>Número do pedido</span> <code>${esc(order.id)}</code></p>
    ${current?`<div class="library-order-actions">
     <button class="btn outline small" type="button" data-act="reconcile" data-id="${esc(order.id)}">Consultar pagamento</button>
@@ -73,20 +73,13 @@ export function libraryMarkup(data,config,statusBadge,accessLabel,section='mater
   </section>`;
 }
 
-function storageUrl(value){
- const url=new URL(value);
- if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co')||url.username||url.password||url.port||
-    !url.pathname.startsWith('/storage/v1/object/sign/materials/'))throw Error('Link de arquivo inválido.');
- return url;
-}
-
 function fileName(value,fallback){
  const clean=String(value??'').normalize('NFC').replace(/[\\/<>:"|?*\p{Cc}\p{Cf}]/gu,'-').trim().slice(0,140).replace(/[. ]+$/g,'');
  if(!clean)return fallback;
  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(clean)?'_'+clean:clean;
 }
 
-export async function libraryZip({files}, {all=false,onProgress=()=>{},signal,fetcher=fetch}={}){
+export async function libraryZip({files}, {all=false,onProgress=()=>{},signal,loadPdf}={}){
  const {ZipWriter,BlobWriter}=await import('./vendor/zip-js-2.29.0.mjs');
  const writer=new ZipWriter(new BlobWriter('application/zip'),{useWebWorkers:false,level:0});
  const usedPaths=new Set(),folders=new Map(),usedFolders=new Set();
@@ -102,15 +95,25 @@ export async function libraryZip({files}, {all=false,onProgress=()=>{},signal,fe
   onProgress(index+1,sorted.length);
   if(all&&!folders.has(file.product_id))folders.set(file.product_id,unique(usedFolders,'',fileName(file.product_name,'Material'))+'/');
   const entry=unique(usedPaths,folders.get(file.product_id)||'',fileName(displayName(file.name),'Material'),'.pdf');
-  const response=await fetcher(storageUrl(file.url),{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal});
-  if(!response.ok||!response.body)throw Error('Não foi possível baixar todos os PDFs. Tente novamente ou baixe um arquivo por vez.');
+  const response=await loadPdf(file.id);
+  signal?.throwIfAborted();
   await writer.add(entry,response.body,{signal});
  }
  return writer.close();
 }
 
-export function createLibrary({root,request,getConfig,notify,statusBadge,accessLabel}){
+export function createLibrary({root,request,getConfig,notify,statusBadge,accessLabel,refresh}){
  let section='materials',archive=null;
+ const loadPdf=async material=>{
+  try{
+   const response=await request('download',{material});
+   if(!response?.body)throw Error('Atualize a página para baixar o material.');
+   return response;
+  }catch(error){
+   if([403,404].includes(error.status))refresh?.();
+   throw error;
+  }
+ };
  root.addEventListener('click',async event=>{
   const button=event.target.closest('[data-library-section],[data-library-file],[data-library-archive]');
   if(!button||button.disabled)return;
@@ -128,10 +131,15 @@ export function createLibrary({root,request,getConfig,notify,statusBadge,accessL
   if(button.dataset.libraryFile){
    button.disabled=true;
    try{
-    const result=await request('download',{material:button.dataset.libraryFile});
-    const url=storageUrl(result.url);
-    url.searchParams.set('download',fileName(displayName(button.dataset.filename),'Material')+'.pdf');
-    location.assign(url.href);
+    const pdf=await loadPdf(button.dataset.libraryFile);
+    const url=URL.createObjectURL(await pdf.blob());
+    const link=document.createElement('a');
+    link.href=url;
+    link.download=fileName(displayName(button.dataset.filename),'Material')+'.pdf';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
    }catch(error){notify(error.message)}
    finally{button.disabled=false}
    return;
@@ -146,7 +154,7 @@ export function createLibrary({root,request,getConfig,notify,statusBadge,accessL
   try{
    const product=button.dataset.libraryArchive;
    const batch=await request('library/downloads',product?{product}:{all:true});
-   const blob=await libraryZip(batch,{all:!product,signal:operation.signal,onProgress:(index,total)=>{
+   const blob=await libraryZip(batch,{loadPdf,all:!product,signal:operation.signal,onProgress:(index,total)=>{
     progress.textContent=`Preparando PDF ${index} de ${total}…`;
    }});
    operation.signal.throwIfAborted();
@@ -159,7 +167,11 @@ export function createLibrary({root,request,getConfig,notify,statusBadge,accessL
    setTimeout(()=>URL.revokeObjectURL(url),60000);
    progress.textContent='Download do ZIP iniciado.';
   }catch(error){
-   if(!operation.signal.aborted)progress.textContent=error.message;
+   if(!operation.signal.aborted){
+    progress.textContent=error.message;
+    notify(error.message);
+    if([403,404].includes(error.status))refresh?.();
+   }
   }finally{
    if(archive===operation)archive=null;
    for(const control of archiveButtons)control.disabled=false;

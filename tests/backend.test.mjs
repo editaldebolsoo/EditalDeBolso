@@ -20,6 +20,7 @@ function fixture({isAdmin=false,owned=false,payStatus='processed',amount='19.90'
  if(offer&&state.order.total_cents>1990)lines.push({product_id:offer.id,title:offer.name,price_cents:offer.price_cents});
  return response(lines)
 }
+ if(p==='/storage/v1/object/authenticated/materials/'+product+'/file.pdf'&&method==='GET')return new Response('%PDF-test');
  if(p==='/storage/v1/object/sign/materials'&&method==='POST'){
   return response(b.paths.map(path=>({path,signedURL:'/object/sign/materials/'+path+'?token=short'})).reverse());
  }
@@ -97,7 +98,7 @@ test('uma oferta alterada não registra exposição incorreta nem cria pedido no
 });
 
 test('retry reutiliza o pedido salvo no Mercado Pago',async()=>{const f=fixture();for(let i=0;i<2;i++)await f.backend.dispatch(req('checkout',{products:[product],key}));assert.equal(f.calls.filter(x=>x.url.pathname==='/v1/orders').length,1)});
-test('webhook assinado consulta MP e grava aprovação; download só depois da aprovação',async()=>{const f=fixture({linked:true});await assert.rejects(()=>f.backend.dispatch(req('download',{material})),{status:403});await f.backend.dispatch(webhook(undefined,mpOrder.toLowerCase()));assert.equal(f.state.order.payment_status,'approved');const d=await f.backend.dispatch(req('download',{material}));assert.match(d.data.url,/token=short/);assert.equal(f.calls.find(x=>x.url.pathname.startsWith('/storage/v1/object/sign')).body.expiresIn,60)});
+test('webhook assinado consulta MP e grava aprovação; download só depois da aprovação',async()=>{const f=fixture({linked:true});await assert.rejects(()=>f.backend.dispatch(req('download',{material})),{status:403});await f.backend.dispatch(webhook(undefined,mpOrder.toLowerCase()));assert.equal(f.state.order.payment_status,'approved');const d=await f.backend.dispatch(req('download',{material}));assert.equal(d.contentType,'application/pdf');assert.match(d.cacheControl,/no-store/);assert.equal(await new Response(d.stream).text(),'%PDF-test');assert.ok(!f.calls.some(c=>c.url.pathname.includes('/object/sign/')));assert.equal(f.calls.find(c=>c.url.pathname==='/rest/v1/edb_download_log').body.material_id,material)});
 test('assinatura falsificada e valor divergente não liberam material',async()=>{const f=fixture({amount:'1.00',linked:true});const r=webhook();r.headers['x-signature']='bad';await assert.rejects(()=>f.backend.dispatch(r),{status:401});assert.equal(f.calls.length,0);await assert.rejects(()=>f.backend.dispatch(webhook()),{status:422});assert.equal(f.state.access,false);assert.ok(f.state.audit.some(x=>x.outcome==='error:422'))});
 test('estorno não gera acesso (mock de estado persistido)',async()=>{const f=fixture({payStatus:'refunded',owned:true,linked:true});await f.backend.dispatch(webhook());assert.equal(f.state.order.payment_status,'refunded');await assert.rejects(()=>f.backend.dispatch(req('download',{material})),{status:403})});
 test('webhook só grava a order vinculada ao pedido local',async()=>{
@@ -120,7 +121,7 @@ test('aluno comum não pode liberar manualmente nem consultar admin',async()=>{c
 test('admin libera, bloqueia e restaura pedido, registrando motivo sem alterar financeiro',async()=>{const f=fixture({isAdmin:true});for(const override of ['grant','block','default']){await f.backend.dispatch(req('admin/order-access',{order,override,reason:'Atendimento conferido'}));assert.equal(f.state.order.access_override,override);assert.equal(f.state.order.payment_status,'pending')}assert.equal(f.state.audit.length,3);await assert.rejects(()=>f.backend.dispatch(req('admin/order-access',{order,override:'grant',reason:'x'})),{status:400})});
 test('concessão direta isola ambiente e envia responsável e justificativa',async()=>{const f=fixture({isAdmin:true});await f.backend.dispatch(req('admin/direct-grant',{email:'aluno@example.com',product,active:true,reason:'Atendimento autorizado'}));assert.deepEqual(f.state.audit[0],{p_actor:user,p_customer:user,p_product:product,p_active:true,p_reason:'Atendimento autorizado',p_mode:'test'})});
 test('cliente não consulta pedido alheio; conciliador autorizado recupera pagamento',async()=>{const f=fixture({linked:true});f.state.order.customer_id=other;await assert.rejects(()=>f.backend.dispatch(req('reconcile',{order})),{status:403});f.state.order.customer_id=user;const r=await f.backend.dispatch(req('reconcile',{order}));assert.equal(r.data.status,'approved');assert.equal(r.data.checked,1)});
-test('lote assina só PDFs autorizados e mantém os links associados aos arquivos',async()=>{
+test('lote lista apenas PDFs autorizados sem emitir links ou registrar leitura antecipada',async()=>{
  const files=[{id:material,name:'Volume 1.pdf',storage_path:'privado/primeiro.pdf'},{id:other,name:'Volume 2.pdf',storage_path:'privado/segundo.pdf'}];
  const f=fixture({owned:true,catalogProducts:[{id:product,name:'Coleção',materials:files}]});
  await assert.rejects(()=>f.backend.dispatch(req('library/downloads',{all:true},{cookie:''})),{status:401});
@@ -128,12 +129,9 @@ test('lote assina só PDFs autorizados e mantém os links associados aos arquivo
  assert.equal(f.calls.filter(c=>c.url.pathname==='/storage/v1/object/sign/materials').length,0);
  const {data}=await f.backend.dispatch(req('library/downloads',{product}));
  assert.equal(data.name,'Coleção');
- assert.deepEqual(data.files.map(file=>[file.name,new URL(file.url).pathname.split('/').pop()]),[
-  ['Volume 1.pdf','primeiro.pdf'],['Volume 2.pdf','segundo.pdf']
- ]);
- assert.ok(data.files.every(file=>!Object.hasOwn(file,'storage_path')));
- const logged=f.calls.find(c=>c.url.pathname==='/rest/v1/edb_download_log');
- assert.deepEqual(logged.body.map(file=>file.material_id),[material,other]);
+ assert.deepEqual(data.files.map(file=>[file.name,file.id]),[['Volume 1.pdf',material],['Volume 2.pdf',other]]);
+ assert.ok(data.files.every(file=>!('storage_path' in file)&&!('url' in file)));
+ assert.ok(!f.calls.some(c=>c.url.pathname.includes('/object/sign/')||c.url.pathname.endsWith('/edb_download_log')));
  const all=await f.backend.dispatch(req('library/downloads',{all:true}));
  assert.deepEqual(all.data.files,data.files);
 });
@@ -317,4 +315,17 @@ test('link de compra verifica o e-mail antes de associar pedidos ao usuário',as
  assert.equal(result.cookies.length,2);
  assert.ok(result.cookies.every(cookie=>cookie.includes('HttpOnly')));
  assert.deepEqual(result.data,{ok:true});
+});
+
+test('estorno via webhook invalida inclusive lote preparado antes da notificação',async()=>{
+ const f=fixture({linked:true,payStatus:'refunded',owned:true,catalogProducts:[{id:product,name:'Combo',materials:[{id:material,name:'Volume.pdf'}]}]});
+ const batch=await f.backend.dispatch(req('library/downloads',{product}));
+ await f.backend.dispatch(webhook());
+ await f.backend.dispatch(webhook());
+ assert.equal(f.state.order.payment_status,'refunded');
+ assert.deepEqual((await f.backend.dispatch(req('library?ownership=1'))).data.owned,[]);
+ await assert.rejects(f.backend.dispatch(req('download',{material:batch.data.files[0].id})),{status:403});
+ await assert.rejects(f.backend.dispatch(req('library/downloads',{product})),{status:403});
+ await assert.rejects(f.backend.dispatch(req('library/downloads',{all:true})),{status:404});
+ assert.ok(!f.calls.some(c=>c.url.pathname.startsWith('/storage/')));
 });
