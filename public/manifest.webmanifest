@@ -1,0 +1,17 @@
+{
+ "id":"/",
+ "name":"Edital de Bolso",
+ "short_name":"Edital de Bolso",
+ "description":"Materiais e simulados para concursos públicos",
+ "lang":"pt-BR",
+ "start_url":"/?view=library",
+ "scope":"/",
+ "display":"standalone",
+ "background_color":"#ffffff",
+ "theme_color":"#14253a",
+ "icons":[
+  {"src":"/apple-touch-icon.png","type":"image/png","sizes":"180x180"},
+  {"src":"/edb-icon.svg","type":"image/svg+xml","sizes":"any","purpose":"any"}
+ ],
+ "shortcuts":[{"name":"Loja","url":"/"},{"name":"Minha biblioteca","url":"/?view=library"}]
+}
