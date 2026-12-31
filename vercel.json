@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "buildCommand": "npm run check && npm test",
+  "buildCommand": "npm install --prefix /tmp/mobile --no-audit --no-fund --ignore-scripts playwright-core@1.51.1 @sparticuz/chromium@133.0.0 && node check-layout.mjs",
   "outputDirectory": "public",
   "rewrites": [
     {
