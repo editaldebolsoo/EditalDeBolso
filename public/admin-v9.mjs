@@ -208,6 +208,7 @@ export function chart(days){const vals=days.map(x=>Math.max(0,Number(x.approved_
 
 export const isDeletedAddress=value=>/@deleted[.]invalid$/i.test(value||'');
 export function actionLabel(action){
+ if(action==='order_origin_view')return 'Consulta do IP do pedido';
  return action==='client_finish'?'Exclusão concluída':action==='client_delete'?'Exclusão solicitada':action;
 }
 export function deletionPanel(d){
