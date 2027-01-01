@@ -141,6 +141,10 @@ async function init(){
    if(!earlyCheckout)await health;
    const {paymentsEnabled,guestCheckout,mode}=config;
    const item=await purchase.show(id,location.href,initial);
+   if(config.sandbox===true){
+    const input=$('purchase-content').querySelector('input[name=email]');
+    if(input){input.value='teste@example.invalid';input.readOnly=true}
+   }
    if(paymentsEnabled)void consent.then(()=>page==='purchase'&&v8.event('AddToCart',id,item));
    void health.then(()=>{if(page==='purchase'&&(paymentsEnabled!==config.paymentsEnabled||guestCheckout!==config.guestCheckout||mode!==config.mode))void purchase.refreshAccount()}).catch(()=>{});
    const account=await accountRequest;
@@ -240,6 +244,9 @@ let cartPromo;
 function renderCart(){const rows=products.filter(p=>cart.includes(p.id));$('cart-content').innerHTML=rows.length?`<div class="panel">${rows.map(p=>`<div class="panel cart-line"><div><h3>${esc(p.name)}</h3><p class="sub">${esc(p.org)} · ${esc(kinds[p.kind])}</p></div><b>${cash(p.price_cents)}</b>${btn('Remover','remove',p.id)}</div>`).join('')}<div class="cart-summary">${config.paymentsEnabled?couponMarkup():''}${config.reminders&&me?reminderMarkup():''}<div class="row spread"><strong>Total <span data-purchase-total>${cash(rows.reduce((a,p)=>a+p.price_cents,0))}</span></strong><button class="btn primary" data-act="checkout" ${config.paymentsEnabled?'':'disabled'}>${config.paymentsEnabled?'Pagar com Mercado Pago':'Pagamento indisponível no momento'}</button></div><p class="sub">${config.paymentsEnabled?'O preço e a disponibilidade serão validados pelo servidor.':'Precisa de ajuda? Fale com a equipe pelo e-mail de atendimento.'}</p>${!config.paymentsEnabled?`<a class="support-link" href="mailto:${esc(config.seller?.email||'contato@editaldebolso.lbthub.com')}">${esc(config.seller?.email||'contato@editaldebolso.lbthub.com')}</a>`:''}</div></div>`:empty('Carrinho vazio','Escolha os materiais que deseja estudar.',btn('Ver materiais','catalog','','primary'));syncReminder($('cart-content'));const summary=$('cart-content').querySelector('.cart-summary');cartPromo=summary?couponControl(summary,request,()=>rows):null}
 async function checkout(){if(!me){auth('login','cart');return}if(!config.paymentsEnabled)throw Error('Vendas desativadas.');if(!cart.length)throw Error('Carrinho vazio.');key??=crypto.randomUUID();safeCart();const promo=cartPromo?.params()||{};if(promo.coupon){const sig=JSON.stringify([cart,promo.coupon,promo.net_cents]);if(cartPromo.sig!==sig){cartPromo.sig=sig;cartPromo.key=crypto.randomUUID()}}const choice=$('cart-content').querySelector('[data-refuse]');if(choice)choice.disabled=true;try{const d=await request('checkout',{products:cart,...reminderChoice($('cart-content')),key:promo.coupon?cartPromo.key:key,...promo,...v8.context()});await openPayment(cart,d)}finally{if(choice)choice.disabled=false}}
 async function openPayment(ids,payment,items){
+ if(config.sandbox===true&&config.mode==='test'&&payment.sandbox===true){
+  modal('<h2>Pedido simulado</h2><p>'+esc(cash(payment.total))+' · Nenhum pagamento ou e-mail foi gerado.</p>'+btn('Fechar','close'));return;
+ }
  const url=new URL(payment.url);
  if(url.protocol!=='https:'||url.username||url.password||!/(^|\.)mercadopago\.(com|com\.br)$/.test(url.hostname))throw Error('Link de pagamento inválido.');
  await v8.checkoutEvent(ids,payment.id,items);

@@ -1,0 +1,24 @@
+name: Verificação de dependências
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 10 * * *'
+  push:
+    branches: [main, homologacao]
+    paths: ['package.json', 'package-lock.json', '.github/workflows/security.yml']
+  pull_request:
+    paths: ['package.json', 'package-lock.json']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --package-lock-only --ignore-scripts --audit-level=high

@@ -1,7 +1,8 @@
 import {createBackend} from '../lib/backend.mjs';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
-const backend=createBackend();
+import {previewBackend} from '../lib/staging.mjs';
+const backend=process.env.VERCEL_ENV==='preview'?previewBackend():createBackend();
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store, private, max-age=0');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('X-Content-Type-Options','nosniff');
  try{
