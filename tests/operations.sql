@@ -1,0 +1,68 @@
+-- Fixtures only, in an empty disposable test database. Never use a live database.
+begin;
+create role anon;
+create role authenticated;
+create role service_role;
+create schema edb_private;
+create schema storage;
+create schema cron;
+create schema net;
+create function cron.schedule(text,text,text) returns int language sql as 'select 1';
+create function net.http_get(url text,headers jsonb,timeout_milliseconds integer) returns bigint language sql as 'select 100::bigint';
+create table public.orders(id uuid primary key,payment_mode text,payment_status text,preference_id text,created_at timestamptz,last_reconciled_at timestamptz,access_override text,guest_email text,guest_email_sent_at timestamptz);
+create table public.admins(user_id uuid primary key);
+create table public.audit_log(actor uuid,action text);
+create table public.edb_security_log(actor uuid,event text);
+create table edb_private.coupons(active boolean);
+create table public.edb_product_history(id uuid primary key,product_id uuid,new_data jsonb,created_at timestamptz);
+create table public.products(id uuid primary key,active boolean,org text,name text,description text,price_cents int,kind text,exam_role text,exam_board text,exam_stage text,question_count int,includes_text text,deleted_at timestamptz,archived_at timestamptz);
+create table public.materials(id uuid primary key,product_id uuid,storage_path text,name text,retired_at timestamptz);
+create table storage.objects(id uuid primary key,name text,bucket_id text,metadata jsonb,version text);
+\ir supabase/migrations/20270101132000_edb_operations.sql
+insert into public.products(id,name,price_cents,active) values(gen_random_uuid(),'Material',1000,true);
+insert into public.materials select gen_random_uuid(),id,'fake.pdf','Demo',null from public.products;
+insert into storage.objects values(gen_random_uuid(),'fake.pdf','materials','{"size":3400,"eTag":"fixture"}','v1');
+\ir supabase/migrations/20270101132500_edb_ops_jobs.sql
+do $test$
+declare a uuid:=gen_random_uuid(); p uuid; h uuid:=gen_random_uuid(); h2 uuid:=gen_random_uuid(); k uuid; o uuid:=gen_random_uuid();
+begin
+ assert not has_function_privilege('anon','public.edb_ops_batch(uuid,text,uuid,boolean)','execute');
+ assert not has_function_privilege('authenticated','public.edb_revert_product(uuid,uuid,uuid,uuid)','execute');
+ assert (select count(*) from edb_private.ops_snapshot where tested is not null)=1;
+ assert edb_private.ops_files_check()=0;
+ update storage.objects set version='v2';
+ assert edb_private.ops_files_check()=1;
+ delete from storage.objects;
+ assert edb_private.ops_files_check()=1;
+ insert into public.admins values(a);
+ insert into public.audit_log values(a,'direct_grant_live');
+ insert into public.edb_security_log values(a,'store_settings_updated');
+ insert into edb_private.coupons values(true);
+ assert (select count(*) from edb_private.ops_event where kind in ('direct_grant_live','store_settings_updated','coupons_insert','admins_insert'))=4;
+ select id into p from public.products;
+ insert into public.edb_product_history select h,p,to_jsonb(x),now()-interval '1 day' from public.products x;
+ update public.products set price_cents=2000;
+ insert into public.edb_product_history select h2,p,to_jsonb(x),now() from public.products x;
+ assert not public.edb_revert_product(a,p,h,gen_random_uuid());
+ assert public.edb_revert_product(a,p,h,h2);
+ assert (select price_cents=1000 and active from public.products where id=p);
+ insert into public.orders(id,payment_mode,payment_status,preference_id,created_at) values(o,'live','pending','FAKE',now()-interval '1 hour');
+ assert edb_private.ops_tick()=100;
+ select token into k from edb_private.ops_job;
+ assert public.edb_ops_batch(k,'begin')=jsonb_build_array(o);
+ assert public.edb_ops_batch(k,'begin') is null;
+ perform public.edb_ops_batch(k,'result',o,false);
+ perform public.edb_ops_batch(k,'done');
+ assert (select last_reconciled_at is null from public.orders where id=o);
+ assert (public.edb_ops_status(a)->>'payment_errors')::int=1;
+ assert not exists(select from edb_private.ops_due());
+ update edb_private.ops_retry set retry_at=now()-interval '1 minute';
+ assert edb_private.ops_tick()=100;
+ select token into k from edb_private.ops_job where started is null;
+ assert public.edb_ops_batch(k,'begin')=jsonb_build_array(o);
+ perform public.edb_ops_batch(k,'result',o,true);
+ perform public.edb_ops_batch(k,'done');
+ assert (select last_reconciled_at is not null from public.orders where id=o);
+ assert not exists(select from edb_private.ops_due());
+end $test$;
+rollback;

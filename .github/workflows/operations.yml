@@ -1,0 +1,26 @@
+name: Testes isolados de recuperação
+on:
+  push:
+    branches: [homologacao, main]
+    paths: ['supabase/migrations/*edb_ops*.sql', 'supabase/migrations/*edb_operations.sql', 'tests/operations.sql', '.github/workflows/operations.yml']
+  schedule:
+    - cron: '15 8 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validar migrações em banco descartável sem credenciais externas
+        run: |
+          set -euo pipefail
+          docker run -d --name edb-pg --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+          for i in {1..30}; do docker exec edb-pg pg_isready -h 127.0.0.1 -U postgres && break || sleep 2; done
+          docker cp supabase edb-pg:/tmp/supabase
+          docker cp tests/operations.sql edb-pg:/tmp/operations.sql
+          docker exec edb-pg psql -U postgres -v ON_ERROR_STOP=1 -f /tmp/operations.sql
