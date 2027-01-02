@@ -1,4 +1,11 @@
 // Loaded only with the administrative panel.
+export function paidDownloadSummary({started,total}={}){
+ if(!Number.isSafeInteger(total)||total<1||!Number.isSafeInteger(started)||started<0||started>total)return '';
+ const percent=started===total?100:Math.min(99,Math.round(100*started/total));
+ return `<p><strong>${percent}% · ${started} de ${total} PDFs</strong> com download iniciado<br>
+ <span class="sub">Compras aprovadas · Cada arquivo atual conta uma vez.</span></p>`;
+}
+
 export function clientsPanel({request,modal,close,toast,getAdmin,reloadAdmin,esc,table,date,cash,btn,placeholder}){
  let clients=[],offset=0,search='',generation=0;
  const api=(action,fields={})=>request('admin/clients',{...fields,action});
@@ -34,7 +41,7 @@ export function clientsPanel({request,modal,close,toast,getAdmin,reloadAdmin,esc
   <div class="row" style="flex-wrap:wrap">${actions.map(a=>btn(titles[a],'client-'+a,c.id,a==='invite'?'primary':'outline')).join('')}</div>
   <h3>Cortesias</h3>${grants.length?table(['Material','Validade','Ação'],grants):'<p>Sem cortesias.</p>'}
   <h3>Pedidos recentes</h3>${h.orders.length?table(['Data','Materiais','Pagamento','Valor'],h.orders.map(o=>[date(o.created_at),esc(o.items),esc(status[o.payment_status]||o.payment_status),cash(o.total_cents)])):'<p>Sem compras.</p>'}
-  <h3>Downloads recentes</h3>${h.downloads.length?table(['Data','Arquivo'],h.downloads.map(d=>[date(d.created_at),esc(d.name)])):'<p>Nenhum download registrado.</p>'}
+  <h3>Downloads recentes</h3>${paidDownloadSummary(h.paid_downloads??undefined)}${h.downloads.length?table(['Data','Arquivo'],h.downloads.map(d=>[date(d.created_at),esc(d.name)])):'<p>Nenhum download registrado.</p>'}
   <p class="sub">O histórico mostra até 200 registros de cada tipo neste ambiente.</p>${btn('Excluir conta','client-delete',c.id)}`);
  }
  async function act(a,value=''){
